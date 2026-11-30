@@ -1,0 +1,151 @@
+//
+//  SiteHomeView.swift
+//  Page Workshop
+//
+//  // REM: First screen after sign-in: what's live right now — the site address, the GitHub Pages
+//  // REM: build status, and the newest commit on the chosen branch. Every value is read from GitHub.
+//
+
+import SwiftUI
+
+struct SiteHomeView: View {
+    @Environment(AccountModel.self) private var account
+
+    @State private var pages: GitHubPages?
+    @State private var pagesChecked = false
+    @State private var build: GitHubPagesBuild?
+    @State private var commit: GitHubCommit?
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Form {
+            Section("Website") {
+                LabeledContent("Repository", value: account.repositoryName ?? "")
+                LabeledContent("Branch", value: account.branchName ?? "")
+                if let address = siteAddress {
+                    LabeledContent("Address") {
+                        Link(address.absoluteString, destination: address)
+                    }
+                } else if pagesChecked {
+                    LabeledContent("Address", value: "GitHub Pages is off for this repository")
+                }
+            }
+
+            Section("Publishing") {
+                if let build {
+                    LabeledContent("Last Publish") {
+                        Label(buildStatusText(build.status), systemImage: buildStatusSymbol(build.status))
+                            .foregroundStyle(build.status == "errored" ? .red : .primary)
+                    }
+                    if let updated = build.updatedAt {
+                        LabeledContent("Updated", value: updated.formatted(date: .abbreviated, time: .shortened))
+                    }
+                } else if pagesChecked {
+                    Text("No publish history yet.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Newest Change") {
+                if let commit {
+                    Text(commit.title)
+                    LabeledContent("By", value: commit.commit.author.name)
+                    LabeledContent("When", value: commit.commit.author.date.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Commit", value: commit.shortSHA)
+                        .monospaced()
+                } else if isLoading {
+                    ProgressView()
+                }
+            }
+
+            if let errorMessage {
+                Section {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section("Account") {
+                if let user = account.user {
+                    LabeledContent("Signed In As", value: user.login)
+                }
+                Button("Choose a Different Website") { account.changeSite() }
+                    .accessibilityLabel("Change website")
+                Button("Sign Out", role: .destructive) { account.signOut() }
+                    .accessibilityLabel("Sign out")
+            }
+
+            Section {
+                Text(versionLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Version")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(account.repositoryName.map { $0.components(separatedBy: "/").last ?? $0 } ?? "Website")
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    Task { await load() }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(isLoading)
+                .accessibilityLabel("Refresh")
+            }
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private var siteAddress: URL? {
+        if let cname = pages?.cname, !cname.isEmpty { return URL(string: "https://\(cname)") }
+        return pages?.htmlUrl
+    }
+
+    private var versionLine: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        return "Page Workshop \(version) · Build \(BuildStamp.number) · \(BuildStamp.commit)"
+    }
+
+    private func load() async {
+        guard let client = account.client,
+              let repo = account.repositoryName,
+              let branch = account.branchName else { return }
+        isLoading = true
+        errorMessage = nil
+        do {
+            async let pagesInfo = client.pages(of: repo)
+            async let buildInfo = client.latestPagesBuild(of: repo)
+            async let commitInfo = client.latestCommit(of: repo, branch: branch)
+            commit = try await commitInfo
+            pages = try await pagesInfo
+            build = pages == nil ? nil : try await buildInfo
+            pagesChecked = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    private func buildStatusText(_ status: String) -> String {
+        switch status {
+        case "built": "Live"
+        case "building", "queued": "Publishing now"
+        case "errored": "Failed"
+        default: status.capitalized
+        }
+    }
+
+    private func buildStatusSymbol(_ status: String) -> String {
+        switch status {
+        case "built": "checkmark.circle"
+        case "building", "queued": "clock"
+        case "errored": "xmark.octagon"
+        default: "questionmark.circle"
+        }
+    }
+}

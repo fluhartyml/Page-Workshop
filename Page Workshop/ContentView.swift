@@ -2,33 +2,31 @@
 //  ContentView.swift
 //  Page Workshop
 //
+//  // REM: Routes by account phase: sign in → choose the website → the site's home screen.
+//
 
 import SwiftUI
 
 struct ContentView: View {
+    @State private var account = AccountModel()
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                Image(systemName: "doc.richtext")
-                    .font(.largeTitle)
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-                Text("Page Workshop")
-                    .font(.title)
-                // REM: Build-number standard — version · build · SHA, readable off the device.
-                Text(versionLine)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Version")
+            Group {
+                switch account.phase {
+                case .checking:
+                    ProgressView("Signing in…")
+                case .signedOut:
+                    SignInView()
+                case .choosingSite:
+                    SitePickerView()
+                case .ready:
+                    SiteHomeView()
+                }
             }
-            .padding()
-            .navigationTitle("Page Workshop")
         }
-    }
-
-    private var versionLine: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        return "Version \(version) · Build \(BuildStamp.number) · \(BuildStamp.commit)"
+        .environment(account)
+        .task { await account.restore() }
     }
 }
 
