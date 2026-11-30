@@ -110,6 +110,21 @@ struct SitePickerView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Choose Your Website")
+        // REM: Grok's audit afdd4ec must-fix #1: never a dead end. Cancel goes back to the current
+        // REM: website (when there is one); Sign Out lets you try a different token.
+        .toolbar {
+            if account.hasSite {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { account.cancelSiteChange() }
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityLabel("Cancel")
+                }
+            }
+            ToolbarItem(placement: .destructiveAction) {
+                Button("Sign Out", role: .destructive) { account.signOut() }
+                    .accessibilityLabel("Sign out")
+            }
+        }
         .task { await loadRepositories() }
     }
 

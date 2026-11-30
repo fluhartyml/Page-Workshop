@@ -82,6 +82,15 @@ final class AccountModel {
         phase = .choosingSite
     }
 
+    /// True when a website is already chosen, so the picker can offer Cancel.
+    var hasSite: Bool { repositoryName != nil && branchName != nil }
+
+    /// Leaves the website picker without changing anything.
+    func cancelSiteChange() {
+        guard hasSite else { return }
+        phase = .ready
+    }
+
     func signOut() {
         KeychainStore.delete()
         client = nil

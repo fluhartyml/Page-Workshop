@@ -36,6 +36,8 @@ struct PageEditorView: View {
     @State private var showPublish = false
     @State private var statusMessage: String?
     @State private var errorMessage: String?
+    @State private var showUndoConfirm = false
+    @State private var siteAddress: URL?
 
     private var hasChanges: Bool { text != original }
     private var sideBySide: Bool { sizeClass != .compact }
@@ -101,6 +103,7 @@ struct PageEditorView: View {
             Text("Select the words first, then add the address they should open.")
         }
         .onChange(of: text) { _, newValue in saveDraft(newValue) }
+        .focusedSceneValue(\.editorMode, $mode)
     }
 
     // MARK: Pieces
@@ -181,16 +184,21 @@ struct PageEditorView: View {
             }
         }
         ToolbarItemGroup {
+            // REM: Grok's audit afdd4ec: throwing away a draft is destructive, so it asks first.
             Button(role: .destructive) {
-                text = original
-                DraftStore.discard(repo: repo, branch: branch, path: file.path)
-                // Reload Visual too, or its next sync would bring the undone edits back.
-                if mode == .visual { Task { await enter(.visual) } }
+                showUndoConfirm = true
             } label: {
                 Label("Undo All Changes", systemImage: "arrow.uturn.backward")
             }
             .disabled(!hasChanges)
+            .keyboardShortcut("z", modifiers: [.command, .option])
             .accessibilityLabel("Undo changes")
+            .confirmationDialog("Undo all changes to \(file.name)?", isPresented: $showUndoConfirm, titleVisibility: .visible) {
+                Button("Undo All Changes", role: .destructive) { undoAll() }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text("Your unpublished changes are thrown away. The published page isn't touched.")
+            }
 
             Button {
                 Task {
@@ -245,7 +253,18 @@ struct PageEditorView: View {
                 }
             }
         }
+        #if os(macOS)
         .frame(minWidth: 420, minHeight: 260)
+        #else
+        .presentationDetents([.medium, .large])
+        #endif
+    }
+
+    private func undoAll() {
+        text = original
+        DraftStore.discard(repo: repo, branch: branch, path: file.path)
+        // Reload Visual too, or its next sync would bring the undone edits back.
+        if mode == .visual { Task { await enter(.visual) } }
     }
 
     // MARK: Work
@@ -258,6 +277,7 @@ struct PageEditorView: View {
         isLoading = true
         errorMessage = nil
         statusMessage = nil
+        await loadSiteAddress(client)
         do {
             let current = try await client.text(of: repo, blobSHA: file.sha)
             original = current
@@ -329,9 +349,22 @@ struct PageEditorView: View {
     }
 
     /// Where the live site is, so the preview can load its images and links.
+    /// REM: Grok's audit afdd4ec: use the address GitHub Pages reports (custom domain or project
+    /// REM: site), the same one Overview shows; owner.github.io is only the fallback.
     private var siteBaseURL: URL {
+        if let siteAddress { return siteAddress }
         let owner = repo.split(separator: "/").first.map(String.init) ?? ""
         return URL(string: "https://\(owner).github.io/")!
+    }
+
+    private func loadSiteAddress(_ client: GitHubClient) async {
+        guard siteAddress == nil, let pages = try? await client.pages(of: repo) else { return }
+        var address: URL?
+        if let cname = pages.cname, !cname.isEmpty { address = URL(string: "https://\(cname)/") }
+        else { address = pages.htmlUrl }
+        if let found = address {
+            siteAddress = found.absoluteString.hasSuffix("/") ? found : found.appendingPathComponent("")
+        }
     }
 
     private func publish() async {
