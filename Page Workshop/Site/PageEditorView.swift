@@ -136,7 +136,8 @@ struct PageEditorView: View {
         if visualAvailable {
             WebView(visual.page)
                 .accessibilityLabel("Visual editor")
-                .safeAreaInset(edge: sideBySide ? .top : .bottom, spacing: 0) { formatBar }
+                // REM: Grok's audit d9171c6: safeAreaBar (iOS/macOS 26) is Apple's host for a custom bar of controls.
+                .safeAreaBar(edge: sideBySide ? .top : .bottom, spacing: 0) { formatBar }
         } else {
             ContentUnavailableView(
                 "Visual Editing Isn't Available",
