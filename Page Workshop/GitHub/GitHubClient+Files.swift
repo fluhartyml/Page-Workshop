@@ -55,6 +55,8 @@ extension GitHubClient {
     func publish(
         _ changes: [String: String],
         expected: [String: String?],
+        binary: [String: Data] = [:],
+        deletions: [String] = [],
         message: String,
         to repo: String,
         branch: String
@@ -77,6 +79,19 @@ extension GitHubClient {
                 ["content": Data(text.utf8).base64EncodedString(), "encoding": "base64"]
             )
             entries.append(["path": path, "mode": "100644", "type": "blob", "sha": blob.sha])
+        }
+        // REM: Images (a blog entry's photo) ride in the same commit as the page that shows them.
+        for (path, data) in binary.sorted(by: { $0.key < $1.key }) {
+            let blob: GitHubSHA = try await post(
+                "repos/\(repo)/git/blobs",
+                ["content": data.base64EncodedString(), "encoding": "base64"]
+            )
+            entries.append(["path": path, "mode": "100644", "type": "blob", "sha": blob.sha])
+        }
+        // REM: A null SHA removes the file in this commit (Delete Entry). It stays in git history,
+        // REM: so nothing is ever lost: History can bring it back.
+        for path in deletions.sorted() {
+            entries.append(["path": path, "mode": "100644", "type": "blob", "sha": NSNull()])
         }
 
         // 4. A tree on top of the current one, then the commit.

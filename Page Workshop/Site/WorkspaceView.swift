@@ -17,6 +17,7 @@ struct WorkspaceView: View {
 
     enum Selection: Hashable {
         case overview
+        case blog
         case file(GitHubTreeEntry)
     }
 
@@ -27,6 +28,12 @@ struct WorkspaceView: View {
                     Label("Overview", systemImage: "house")
                         .tag(Selection.overview)
                         .accessibilityLabel("Overview")
+                    // REM: Blog shows only when the site has a blog hub (no placeholders, his rule).
+                    if files.all.contains(where: { $0.path == BlogView.hubPath }) {
+                        Label("Blog", systemImage: "text.book.closed")
+                            .tag(Selection.blog)
+                            .accessibilityLabel("Blog")
+                    }
                 }
                 if files.isLoading && files.all.isEmpty {
                     ProgressView("Loading pages…")
@@ -69,19 +76,26 @@ struct WorkspaceView: View {
                         Task { await reload() }
                     }
                     .id(entry.path)
+                case .blog:
+                    BlogView(files: files.all, openPage: open) {
+                        Task { await reload() }
+                    }
                 default:
                     SiteHomeView(
                         canOpen: { path in files.all.contains { $0.path == path } },
-                        openPage: { path in
-                            if let entry = files.all.first(where: { $0.path == path }) {
-                                selection = .file(entry)
-                            }
-                        }
+                        openPage: open
                     )
                 }
             }
         }
         .task { await reload() }
+    }
+
+    /// Opens the page at this path in the editor, if the site has it.
+    private func open(_ path: String) {
+        if let entry = files.all.first(where: { $0.path == path }) {
+            selection = .file(entry)
+        }
     }
 
     private var siteName: String {
