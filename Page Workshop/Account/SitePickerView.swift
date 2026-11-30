@@ -2,8 +2,8 @@
 //  SitePickerView.swift
 //  Page Workshop
 //
-//  // REM: The user picks the website repository and its branch. Only repositories the token can
-//  // REM: push to are listed, since publishing needs write access.
+//  // REM: The user picks the website repository and its branch. Only websites (GitHub Pages on)
+//  // REM: this token can write to are listed — his word 2026-11-30.
 //
 
 import SwiftUI
@@ -27,7 +27,7 @@ struct SitePickerView: View {
     var body: some View {
         Form {
             Section {
-                Text("Choose the repository your website is published from.")
+                Text("Choose the website you want to edit.")
                     .foregroundStyle(.secondary)
             }
 
@@ -40,13 +40,18 @@ struct SitePickerView: View {
                 }
             }
 
-            Section("Repository") {
+            Section("Website") {
                 if isLoading && repositories.isEmpty {
-                    ProgressView("Loading your repositories…")
+                    ProgressView("Finding websites you can edit…")
+                } else if repositories.isEmpty && errorMessage == nil {
+                    Text("This token can't change any website. On GitHub, give the token access to your website's repository, with Contents set to Read and write.")
+                        .foregroundStyle(.secondary)
                 } else {
-                    TextField("Filter", text: $filter)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("Filter")
+                    if repositories.count > 8 {
+                        TextField("Filter", text: $filter)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Filter")
+                    }
                     ForEach(filtered) { repo in
                         Button {
                             select(repo)
@@ -113,7 +118,7 @@ struct SitePickerView: View {
         isLoading = true
         errorMessage = nil
         do {
-            repositories = try await client.repositories()
+            repositories = try await client.writableWebsites()
             if let saved = account.repositoryName,
                let match = repositories.first(where: { $0.fullName == saved }) {
                 select(match)

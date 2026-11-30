@@ -18,6 +18,7 @@ struct GitHubRepository: Decodable, Identifiable, Hashable {
     let name: String
     let description: String?
     let defaultBranch: String
+    let hasPages: Bool
     let `private`: Bool
     let pushedAt: Date?
     let permissions: Permissions?

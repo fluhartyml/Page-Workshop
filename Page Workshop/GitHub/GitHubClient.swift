@@ -23,7 +23,9 @@ struct GitHubClient {
 
     // MARK: Repositories
 
-    /// Every repository the token can push to, newest activity first.
+    /// Every repository the account can see, newest activity first.
+    /// ⚠️ A fine-grained token also gets READ access to every public repo, and `permissions`
+    /// describes the account, not the token — so this list alone can't say what the token may change.
     func repositories() async throws -> [GitHubRepository] {
         var all: [GitHubRepository] = []
         var page = 1
@@ -32,11 +34,42 @@ struct GitHubClient {
                 "user/repos",
                 query: ["per_page": "100", "page": String(page), "sort": "pushed"]
             )
-            all.append(contentsOf: batch.filter { $0.permissions?.push ?? true })
+            all.append(contentsOf: batch)
             if batch.count < 100 { break }
             page += 1
         }
         return all
+    }
+
+    /// Websites (GitHub Pages on) that this token can write to.
+    // REM: His word 2026-11-30: "only show websites it has write permission on".
+    func writableWebsites() async throws -> [GitHubRepository] {
+        let sites = try await repositories().filter { $0.hasPages && ($0.permissions?.push ?? true) }
+        return try await withThrowingTaskGroup(of: (GitHubRepository, Bool).self) { group in
+            for site in sites {
+                group.addTask { (site, try await canWrite(to: site.fullName)) }
+            }
+            var writable: Set<Int> = []
+            for try await (site, ok) in group where ok { writable.insert(site.id) }
+            return sites.filter { writable.contains($0.id) }
+        }
+    }
+
+    /// Asks GitHub whether this token may write to `repo`, WITHOUT writing anything.
+    // REM: GitHub has no endpoint that lists a fine-grained token's repositories. So send a save
+    // REM: request with an empty body: a token with write access gets 422 (invalid request — nothing
+    // REM: is created; checked 2026-11-30), a token without it gets 403 or 404.
+    func canWrite(to repo: String) async throws -> Bool {
+        do {
+            let _: IgnoredBody = try await send(
+                "PUT", "repos/\(repo)/contents/.page-workshop-access-check", body: Data("{}".utf8)
+            )
+            return true
+        } catch GitHubError.http(422, _) {
+            return true
+        } catch GitHubError.http(403, _), GitHubError.http(404, _) {
+            return false
+        }
     }
 
     func branches(of repo: String) async throws -> [GitHubBranch] {
@@ -67,6 +100,12 @@ struct GitHubClient {
     // MARK: Plumbing
 
     private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+        try await send("GET", path, query: query)
+    }
+
+    private func send<T: Decodable>(
+        _ method: String, _ path: String, query: [String: String] = [:], body: Data? = nil
+    ) async throws -> T {
         var components = URLComponents(
             url: Self.api.appendingPathComponent(path),
             resolvingAgainstBaseURL: false
@@ -76,6 +115,11 @@ struct GitHubClient {
                 .map { URLQueryItem(name: $0.key, value: $0.value) }
         }
         var request = URLRequest(url: components.url!)
+        request.httpMethod = method
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
@@ -114,3 +158,6 @@ enum GitHubError: LocalizedError {
 private struct GitHubMessage: Decodable {
     let message: String
 }
+
+/// Any JSON object; used where only the status code matters.
+private struct IgnoredBody: Decodable {}
