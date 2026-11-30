@@ -2,7 +2,7 @@
 //  ContentView.swift
 //  Page Workshop
 //
-//  // REM: Routes by account phase: sign in → choose the website → the site's home screen.
+//  // REM: Routes by account phase: sign in → choose the website → the workspace (sidebar of pages + editor).
 //
 
 import SwiftUI
@@ -11,18 +11,16 @@ struct ContentView: View {
     @State private var account = AccountModel()
 
     var body: some View {
-        NavigationStack {
-            Group {
-                switch account.phase {
-                case .checking:
-                    ProgressView("Signing in…")
-                case .signedOut:
-                    SignInView()
-                case .choosingSite:
-                    SitePickerView()
-                case .ready:
-                    SiteHomeView()
-                }
+        Group {
+            switch account.phase {
+            case .checking:
+                ProgressView("Signing in…")
+            case .signedOut:
+                NavigationStack { SignInView() }
+            case .choosingSite:
+                NavigationStack { SitePickerView() }
+            case .ready:
+                WorkspaceView()
             }
         }
         .environment(account)

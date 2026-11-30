@@ -103,7 +103,7 @@ struct GitHubClient {
         try await send("GET", path, query: query)
     }
 
-    private func send<T: Decodable>(
+    func send<T: Decodable>(
         _ method: String, _ path: String, query: [String: String] = [:], body: Data? = nil
     ) async throws -> T {
         var components = URLComponents(
