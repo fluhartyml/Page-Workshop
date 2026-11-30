@@ -70,7 +70,14 @@ struct WorkspaceView: View {
                     }
                     .id(entry.path)
                 default:
-                    SiteHomeView()
+                    SiteHomeView(
+                        canOpen: { path in files.all.contains { $0.path == path } },
+                        openPage: { path in
+                            if let entry = files.all.first(where: { $0.path == path }) {
+                                selection = .file(entry)
+                            }
+                        }
+                    )
                 }
             }
         }

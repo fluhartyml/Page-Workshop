@@ -36,6 +36,10 @@ struct GitHubBranch: Decodable, Identifiable, Hashable {
 struct GitHubCommit: Decodable {
     let sha: String
     let commit: Detail
+    // REM: GitHub's single-commit endpoint (commits/{ref}) already lists the files the commit
+    // REM: touched, so the Newest Change screen needs no second request. Optional because the
+    // REM: list endpoints leave it out.
+    let files: [GitHubChangedFile]?
 
     struct Detail: Decodable {
         let message: String
@@ -49,6 +53,17 @@ struct GitHubCommit: Decodable {
 
     var shortSHA: String { String(sha.prefix(7)) }
     var title: String { commit.message.components(separatedBy: .newlines).first ?? "" }
+}
+
+struct GitHubChangedFile: Decodable, Identifiable, Hashable {
+    let filename: String
+    /// added, removed, modified, renamed, copied, changed or unchanged.
+    let status: String
+    let additions: Int
+    let deletions: Int
+    let previousFilename: String?
+    var id: String { filename }
+    var name: String { (filename as NSString).lastPathComponent }
 }
 
 struct GitHubPages: Decodable {

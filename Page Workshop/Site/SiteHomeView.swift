@@ -10,6 +10,10 @@ import SwiftUI
 
 struct SiteHomeView: View {
     @Environment(AccountModel.self) private var account
+    /// Whether the editor can open this path (it is in the site's file list).
+    var canOpen: (String) -> Bool = { _ in false }
+    /// Opens the page at this path in the editor.
+    var openPage: (String) -> Void = { _ in }
 
     @State private var pages: GitHubPages?
     @State private var pagesChecked = false
@@ -49,7 +53,20 @@ struct SiteHomeView: View {
 
             Section("Newest Change") {
                 if let commit {
-                    Text(commit.title)
+                    // REM: One tap opens the change and the pages it touched (his ask 11-30).
+                    NavigationLink {
+                        ChangeView(commit: commit, canOpen: canOpen, open: openPage)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(commit.title)
+                            if let count = commit.files?.count {
+                                Text(count == 1 ? "1 page changed" : "\(count) pages changed")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityLabel("Newest change")
                     LabeledContent("By", value: commit.commit.author.name)
                     LabeledContent("When", value: commit.commit.author.date.formatted(date: .abbreviated, time: .shortened))
                     LabeledContent("Commit") {
