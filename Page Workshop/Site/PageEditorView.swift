@@ -152,7 +152,9 @@ struct PageEditorView: View {
             .accessibilityLabel("View")
         }
         if mode == .visual && visualAvailable {
-            ToolbarItemGroup {
+            // REM: Grok's audit afdd4ec: on iPhone these would collapse into the "…" menu (his rule:
+            // REM: no overflow menus). iPhone gets its own format bar at the bottom, like Notes and Mail.
+            ToolbarItemGroup(placement: Self.formatBarPlacement) {
                 Button { Task { await visual.bold() } } label: { Label("Bold", systemImage: "bold") }
                     .keyboardShortcut("b", modifiers: .command)
                     .accessibilityLabel("Bold")
@@ -168,6 +170,14 @@ struct PageEditorView: View {
                 Button { linkURL = "https://"; showLinkPrompt = true } label: { Label("Link", systemImage: "link") }
                     .keyboardShortcut("k", modifiers: .command)
                     .accessibilityLabel("Link")
+                Button { Task { await visual.moveBlock(-1) } } label: { Label("Move Up", systemImage: "arrow.up.to.line") }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                    .help("Move the block with the cursor up. Or drag the blue handle beside any block.")
+                    .accessibilityLabel("Move up")
+                Button { Task { await visual.moveBlock(1) } } label: { Label("Move Down", systemImage: "arrow.down.to.line") }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                    .help("Move the block with the cursor down. Or drag the blue handle beside any block.")
+                    .accessibilityLabel("Move down")
             }
         }
         ToolbarItemGroup {
@@ -195,6 +205,14 @@ struct PageEditorView: View {
             .keyboardShortcut(.return, modifiers: .command)
             .accessibilityLabel("Publish")
         }
+    }
+
+    private static var formatBarPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone ? .bottomBar : .automatic
+        #else
+        .automatic
+        #endif
     }
 
     private var publishSheet: some View {

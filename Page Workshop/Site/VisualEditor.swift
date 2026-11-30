@@ -55,6 +55,8 @@ final class VisualEditor {
         do {
             for try await _ in page.load(html: rendered.html, baseURL: baseURL) {}
             _ = try await page.callJavaScript(Self.setupScript)
+            // Block moving runs in its own script world: the site's scripts stay off, ours still runs.
+            _ = try await page.callJavaScript(Self.blocksScript, contentWorld: .defaultClient)
             lastBody = try await currentBody()
             isReady = true
         } catch {
@@ -89,6 +91,121 @@ final class VisualEditor {
             "document.execCommand('createLink', false, url)", arguments: ["url": url]
         )
     }
+
+    // MARK: Moving blocks
+    // REM: His word 2026-11-30: "visual does not edit like what you see is what you get because the
+    // REM: elebents are not moveable" · "this is your guys project" → Claude + Grok's call: blocks
+    // REM: move by drag-to-reorder within the page's flow, never free x/y placement (the site is
+    // REM: responsive; absolute positions would break it on a phone). Locked header/nav/footer never move.
+    // REM: The handle, drop line and outline live OUTSIDE <body>, so they are never saved into the page.
+
+    /// Moves the block holding the cursor up (-1) or down (+1) past its neighbor. False if it can't.
+    @discardableResult
+    func moveBlock(_ direction: Int) async -> Bool {
+        let result = try? await page.callJavaScript(
+            "return window.__pwMove ? window.__pwMove(dir) : false",
+            arguments: ["dir": direction],
+            contentWorld: .defaultClient
+        )
+        return (result as? Bool) ?? false
+    }
+
+    private static let blocksScript = """
+    if (window.__pwBlocks) return true;
+    window.__pwBlocks = true;
+    const root = document.documentElement;
+    const make = css => { const d = document.createElement('div'); d.style.cssText = css; d.contentEditable = 'false'; root.appendChild(d); return d; };
+    const outline = make('position:fixed;display:none;z-index:2147483645;border:2px dashed #0A84FF;border-radius:6px;pointer-events:none');
+    const line = make('position:fixed;display:none;z-index:2147483646;height:4px;border-radius:2px;background:#0A84FF;pointer-events:none');
+    const handle = make('position:fixed;display:none;z-index:2147483647;width:30px;height:30px;border-radius:7px;background:#0A84FF;color:#fff;font:20px -apple-system;line-height:30px;text-align:center;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.45)');
+    handle.textContent = '\\u2807\\u2807';
+    handle.title = 'Drag to move this block';
+    handle.setAttribute('role', 'button');
+    handle.setAttribute('aria-label', 'Move block');
+
+    const blockish = el => {
+        if (!(el instanceof HTMLElement)) return false;
+        if (['IMG', 'VIDEO', 'IFRAME'].includes(el.tagName)) return true;
+        const s = getComputedStyle(el);
+        return s.display !== 'inline' && s.display !== 'contents' && s.display !== 'none' && s.position !== 'fixed';
+    };
+    const movable = el => !!el && el !== document.body && document.body.contains(el) && el.isContentEditable
+        && !!el.parentElement && (el.parentElement === document.body || el.parentElement.isContentEditable) && blockish(el);
+    const blockAt = node => {
+        let el = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
+        while (el && el !== document.body) { if (movable(el)) return el; el = el.parentElement; }
+        return null;
+    };
+
+    let current = null, dragging = null, drop = null;
+    const show = (box, r) => { box.style.left = r.left + 'px'; box.style.top = r.top + 'px'; box.style.width = r.width + 'px'; box.style.height = r.height + 'px'; box.style.display = 'block'; };
+    const place = el => {
+        const r = el.getBoundingClientRect();
+        let x = r.left - 36; if (x < 4) x = r.left + 4;
+        handle.style.left = x + 'px'; handle.style.top = Math.max(4, r.top) + 'px'; handle.style.display = 'block';
+    };
+    document.addEventListener('mousemove', e => {
+        if (dragging || e.target === handle) return;
+        if (current) {
+            const r = current.getBoundingClientRect();
+            // Heading left toward the handle: keep the same block instead of picking its container.
+            if (e.clientX < r.left + 2 && e.clientX >= r.left - 44 && e.clientY >= r.top - 6 && e.clientY <= r.top + 40) return;
+        }
+        const el = blockAt(e.target);
+        if (el) { current = el; place(el); }
+    }, true);
+    document.addEventListener('scroll', () => { if (current && !dragging) place(current); }, true);
+
+    const end = () => {
+        dragging = null; drop = null;
+        line.style.display = 'none'; outline.style.display = 'none'; handle.style.cursor = 'grab';
+        if (current && document.body.contains(current)) place(current);
+    };
+    handle.addEventListener('pointerdown', e => {
+        if (!current) return;
+        e.preventDefault();
+        dragging = current;
+        handle.setPointerCapture(e.pointerId);
+        handle.style.cursor = 'grabbing';
+        show(outline, dragging.getBoundingClientRect());
+    });
+    handle.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        handle.style.left = (e.clientX - 15) + 'px'; handle.style.top = (e.clientY - 15) + 'px';
+        if (e.clientY < 50) window.scrollBy(0, -18);
+        if (e.clientY > window.innerHeight - 50) window.scrollBy(0, 18);
+        show(outline, dragging.getBoundingClientRect());
+        handle.style.display = 'none';
+        let t = blockAt(document.elementFromPoint(e.clientX, e.clientY));
+        handle.style.display = 'block';
+        if (t && (t === dragging || dragging.contains(t))) t = null;
+        if (!t) { drop = null; line.style.display = 'none'; return; }
+        const r = t.getBoundingClientRect();
+        const after = e.clientY > r.top + r.height / 2;
+        drop = { t, after };
+        line.style.left = r.left + 'px'; line.style.width = r.width + 'px';
+        line.style.top = ((after ? r.bottom : r.top) - 2) + 'px'; line.style.display = 'block';
+    });
+    handle.addEventListener('pointerup', () => {
+        if (dragging && drop) { if (drop.after) drop.t.after(dragging); else drop.t.before(dragging); }
+        end();
+    });
+    handle.addEventListener('pointercancel', end);
+
+    window.__pwMove = dir => {
+        const sel = getSelection();
+        if (!sel || !sel.rangeCount) return false;
+        const el = blockAt(sel.anchorNode);
+        if (!el) return false;
+        const s = dir < 0 ? el.previousElementSibling : el.nextElementSibling;
+        if (!s || !movable(s)) return false;
+        if (dir < 0) s.before(el); else s.after(el);
+        el.scrollIntoView({ block: 'nearest' });
+        current = el; place(el);
+        return true;
+    };
+    return true;
+    """
 
     private func run(_ script: String) async {
         _ = try? await page.callJavaScript(script)
