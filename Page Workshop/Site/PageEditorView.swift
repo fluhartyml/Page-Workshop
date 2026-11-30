@@ -3,8 +3,9 @@
 //  Page Workshop
 //
 //  // REM: Edit one file, preview it, publish it as one commit.
-//  // REM: Side-by-side editor and preview on iPad and Mac; a switch between them on iPhone
-//  // REM: (design notes 2026-11-29). Every control has a visible button — no overflow menus, nothing
+//  // REM: Code · Visual · Preview segmented control (his yes 2026-11-30; HIG segmented controls:
+//  // REM: "switch between closely related subviews"). On iPad and Mac, Code keeps the live
+//  // REM: preview beside it (build 6, which he saw working); on iPhone each view is full screen. Every control has a visible button — no overflow menus, nothing
 //  // REM: that only works with a modifier key (Sticky Keys) — plus a keyboard shortcut and a
 //  // REM: VoiceOver label.
 //
@@ -24,8 +25,12 @@ struct PageEditorView: View {
     @State private var original = ""
     @State private var baseSHA: String?
     @State private var isLoading = true
-    @State private var showPreview = false
+    @State private var mode: Mode = .code
     @State private var page = WebPage()
+    @State private var visual = VisualEditor()
+    @State private var visualAvailable = true
+    @State private var showLinkPrompt = false
+    @State private var linkURL = "https://"
     @State private var commitMessage = ""
     @State private var isPublishing = false
     @State private var showPublish = false
@@ -34,6 +39,11 @@ struct PageEditorView: View {
 
     private var hasChanges: Bool { text != original }
     private var sideBySide: Bool { sizeClass != .compact }
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case code = "Code", visual = "Visual", preview = "Preview"
+        var id: Self { self }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,16 +64,23 @@ struct PageEditorView: View {
             if isLoading {
                 ProgressView("Opening \(file.name)…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if sideBySide {
-                HStack(spacing: 0) {
-                    editor
-                    if showPreview {
-                        Divider()
-                        preview
-                    }
-                }
             } else {
-                if showPreview { preview } else { editor }
+                switch mode {
+                case .code:
+                    if sideBySide {
+                        HStack(spacing: 0) {
+                            editor
+                            Divider()
+                            preview
+                        }
+                    } else {
+                        editor
+                    }
+                case .visual:
+                    visualView
+                case .preview:
+                    preview
+                }
             }
         }
         .navigationTitle(file.name)
@@ -73,6 +90,16 @@ struct PageEditorView: View {
         .toolbar { toolbar }
         .sheet(isPresented: $showPublish) { publishSheet }
         .task(id: file.path) { await open() }
+        .task(id: mode) { await enter(mode) }
+        .task(id: mode == .visual) { await keepVisualSynced() }
+        .alert("Add a Link", isPresented: $showLinkPrompt) {
+            TextField("Web address", text: $linkURL)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Add Link") { Task { await visual.link(linkURL) } }
+        } message: {
+            Text("Select the words first, then add the address they should open.")
+        }
         .onChange(of: text) { _, newValue in saveDraft(newValue) }
     }
 
@@ -93,24 +120,62 @@ struct PageEditorView: View {
     private var preview: some View {
         WebView(page)
             .accessibilityLabel("Preview")
-            .task(id: showPreview) { await refreshPreview() }
+            .task(id: text) {
+                // Debounce typing so the preview isn't rebuilt on every key.
+                try? await Task.sleep(for: .milliseconds(600))
+                await refreshPreview()
+            }
+    }
+
+    @ViewBuilder
+    private var visualView: some View {
+        if visualAvailable {
+            WebView(visual.page)
+                .accessibilityLabel("Visual editor")
+        } else {
+            ContentUnavailableView(
+                "Visual Editing Isn't Available",
+                systemImage: "doc.richtext",
+                description: Text(visual.errorMessage ?? "Use Code for this file.")
+            )
+        }
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
-            Button {
-                showPreview.toggle()
-            } label: {
-                Label(showPreview ? "Hide Preview" : "Show Preview",
-                      systemImage: showPreview ? "eye.slash" : "eye")
+        ToolbarItem(placement: .principal) {
+            Picker("View", selection: $mode) {
+                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
             }
-            .keyboardShortcut("p", modifiers: [.command, .shift])
-            .accessibilityLabel(showPreview ? "Hide preview" : "Show preview")
-
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .accessibilityLabel("View")
+        }
+        if mode == .visual && visualAvailable {
+            ToolbarItemGroup {
+                Button { Task { await visual.bold() } } label: { Label("Bold", systemImage: "bold") }
+                    .keyboardShortcut("b", modifiers: .command)
+                    .accessibilityLabel("Bold")
+                Button { Task { await visual.italic() } } label: { Label("Italic", systemImage: "italic") }
+                    .keyboardShortcut("i", modifiers: .command)
+                    .accessibilityLabel("Italic")
+                Button { Task { await visual.heading() } } label: { Label("Heading", systemImage: "textformat.size.larger") }
+                    .keyboardShortcut("h", modifiers: [.command, .option])
+                    .accessibilityLabel("Heading")
+                Button { Task { await visual.paragraph() } } label: { Label("Body Text", systemImage: "text.alignleft") }
+                    .keyboardShortcut("0", modifiers: [.command, .option])
+                    .accessibilityLabel("Body text")
+                Button { linkURL = "https://"; showLinkPrompt = true } label: { Label("Link", systemImage: "link") }
+                    .keyboardShortcut("k", modifiers: .command)
+                    .accessibilityLabel("Link")
+            }
+        }
+        ToolbarItemGroup {
             Button(role: .destructive) {
                 text = original
                 DraftStore.discard(repo: repo, branch: branch, path: file.path)
+                // Reload Visual too, or its next sync would bring the undone edits back.
+                if mode == .visual { Task { await enter(.visual) } }
             } label: {
                 Label("Undo All Changes", systemImage: "arrow.uturn.backward")
             }
@@ -118,8 +183,11 @@ struct PageEditorView: View {
             .accessibilityLabel("Undo changes")
 
             Button {
-                commitMessage = "Update \(file.path)"
-                showPublish = true
+                Task {
+                    await pullVisualEdits()
+                    commitMessage = "Update \(file.path)"
+                    showPublish = true
+                }
             } label: {
                 Label("Publish", systemImage: "paperplane")
             }
@@ -187,7 +255,37 @@ struct PageEditorView: View {
             errorMessage = error.localizedDescription
         }
         isLoading = false
-        if showPreview { await refreshPreview() }
+        await enter(mode)
+    }
+
+    /// Switching views: leaving Visual brings its edits into the code first.
+    private func enter(_ newMode: Mode) async {
+        guard !isLoading else { return }
+        if newMode != .visual { await pullVisualEdits() }
+        switch newMode {
+        case .visual:
+            guard let client = account.client else { return }
+            let renderer = PreviewRenderer(client: client, repo: repo, files: files)
+            visualAvailable = await visual.load(text, renderer: renderer, baseURL: pageBaseURL)
+        case .code, .preview:
+            await refreshPreview()
+        }
+    }
+
+    /// While in Visual, copy edits into the page text every couple of seconds so drafts are saved.
+    private func keepVisualSynced() async {
+        while mode == .visual && !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(2))
+            await pullVisualEdits()
+        }
+    }
+
+    private func pullVisualEdits() async {
+        do {
+            if let edited = try await visual.editedSource() { text = edited }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func saveDraft(_ value: String) {
@@ -201,11 +299,15 @@ struct PageEditorView: View {
     }
 
     private func refreshPreview() async {
-        guard showPreview, let client = account.client else { return }
+        guard mode != .visual, let client = account.client else { return }
         let renderer = PreviewRenderer(client: client, repo: repo, files: files)
         let html = await renderer.render(text)
-        let base = siteBaseURL.appendingPathComponent((file.path as NSString).deletingLastPathComponent + "/")
-        page.load(html: html, baseURL: base)
+        page.load(html: html, baseURL: pageBaseURL)
+    }
+
+    private var pageBaseURL: URL {
+        let folder = (file.path as NSString).deletingLastPathComponent
+        return folder.isEmpty ? siteBaseURL : siteBaseURL.appendingPathComponent(folder + "/")
     }
 
     /// Where the live site is, so the preview can load its images and links.
