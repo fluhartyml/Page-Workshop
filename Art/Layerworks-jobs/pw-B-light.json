@@ -1,0 +1,6 @@
+{ "name": "Page Workshop Icon B light", "width": 1024, "height": 1024,
+  "steps": [ { "do": "addImage", "file": "pw-bg-white.png" },
+             { "do": "addImage", "file": "pw-art-B-light.png" },
+             { "do": "merge" },
+             { "do": "exportPNG", "file": "PageWorkshop-B-light-1024.png" },
+             { "do": "saveProject", "file": "Page Workshop Icon B light.layerworks" } ] }

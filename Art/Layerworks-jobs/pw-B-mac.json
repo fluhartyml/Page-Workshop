@@ -1,0 +1,6 @@
+{ "name": "Page Workshop Icon B mac", "width": 1024, "height": 1024,
+  "steps": [ { "do": "addImage", "file": "pw-mac-bg-white.png" },
+             { "do": "addImage", "file": "pw-mac-art-B.png" },
+             { "do": "merge" },
+             { "do": "exportPNG", "file": "PageWorkshop-B-mac-1024.png" },
+             { "do": "saveProject", "file": "Page Workshop Icon B mac.layerworks" } ] }

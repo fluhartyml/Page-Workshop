@@ -1,0 +1,6 @@
+{ "name": "Page Workshop Icon B dark", "width": 1024, "height": 1024,
+  "steps": [ { "do": "addImage", "file": "pw-bg-black.png" },
+             { "do": "addImage", "file": "pw-art-B-dark.png" },
+             { "do": "merge" },
+             { "do": "exportPNG", "file": "PageWorkshop-B-dark-1024.png" },
+             { "do": "saveProject", "file": "Page Workshop Icon B dark.layerworks" } ] }
