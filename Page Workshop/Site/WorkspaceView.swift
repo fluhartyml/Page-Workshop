@@ -18,6 +18,7 @@ struct WorkspaceView: View {
     enum Selection: Hashable {
         case overview
         case blog
+        case support
         case file(GitHubTreeEntry)
     }
 
@@ -33,6 +34,11 @@ struct WorkspaceView: View {
                         Label("Blog", systemImage: "text.book.closed")
                             .tag(Selection.blog)
                             .accessibilityLabel("Blog")
+                    }
+                    if files.all.contains(where: { $0.path == SupportFormat.indexPath }) {
+                        Label("Support", systemImage: "questionmark.circle")
+                            .tag(Selection.support)
+                            .accessibilityLabel("Support")
                     }
                 }
                 if files.isLoading && files.all.isEmpty {
@@ -76,6 +82,10 @@ struct WorkspaceView: View {
                         Task { await reload() }
                     }
                     .id(entry.path)
+                case .support:
+                    SupportView(files: files.all, openPage: open) {
+                        Task { await reload() }
+                    }
                 case .blog:
                     BlogView(files: files.all, openPage: open) {
                         Task { await reload() }
