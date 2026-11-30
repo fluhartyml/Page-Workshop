@@ -38,6 +38,7 @@ struct PageEditorView: View {
     @State private var errorMessage: String?
     @State private var showUndoConfirm = false
     @State private var siteAddress: URL?
+    @State private var moveHint: String?
 
     private var hasChanges: Bool { text != original }
     private var sideBySide: Bool { sizeClass != .compact }
@@ -135,6 +136,7 @@ struct PageEditorView: View {
         if visualAvailable {
             WebView(visual.page)
                 .accessibilityLabel("Visual editor")
+                .safeAreaInset(edge: sideBySide ? .top : .bottom, spacing: 0) { formatBar }
         } else {
             ContentUnavailableView(
                 "Visual Editing Isn't Available",
@@ -153,35 +155,6 @@ struct PageEditorView: View {
             .pickerStyle(.segmented)
             .fixedSize()
             .accessibilityLabel("View")
-        }
-        if mode == .visual && visualAvailable {
-            // REM: Grok's audit afdd4ec: on iPhone these would collapse into the "…" menu (his rule:
-            // REM: no overflow menus). iPhone gets its own format bar at the bottom, like Notes and Mail.
-            ToolbarItemGroup(placement: Self.formatBarPlacement) {
-                Button { Task { await visual.bold() } } label: { Label("Bold", systemImage: "bold") }
-                    .keyboardShortcut("b", modifiers: .command)
-                    .accessibilityLabel("Bold")
-                Button { Task { await visual.italic() } } label: { Label("Italic", systemImage: "italic") }
-                    .keyboardShortcut("i", modifiers: .command)
-                    .accessibilityLabel("Italic")
-                Button { Task { await visual.heading() } } label: { Label("Heading", systemImage: "textformat.size.larger") }
-                    .keyboardShortcut("h", modifiers: [.command, .option])
-                    .accessibilityLabel("Heading")
-                Button { Task { await visual.paragraph() } } label: { Label("Body Text", systemImage: "text.alignleft") }
-                    .keyboardShortcut("0", modifiers: [.command, .option])
-                    .accessibilityLabel("Body text")
-                Button { linkURL = "https://"; showLinkPrompt = true } label: { Label("Link", systemImage: "link") }
-                    .keyboardShortcut("k", modifiers: .command)
-                    .accessibilityLabel("Link")
-                Button { Task { await visual.moveBlock(-1) } } label: { Label("Move Up", systemImage: "arrow.up.to.line") }
-                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
-                    .help("Move the block with the cursor up. Or drag the blue handle beside any block.")
-                    .accessibilityLabel("Move up")
-                Button { Task { await visual.moveBlock(1) } } label: { Label("Move Down", systemImage: "arrow.down.to.line") }
-                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
-                    .help("Move the block with the cursor down. Or drag the blue handle beside any block.")
-                    .accessibilityLabel("Move down")
-            }
         }
         ToolbarItemGroup {
             // REM: Grok's audit afdd4ec: throwing away a draft is destructive, so it asks first.
@@ -215,12 +188,76 @@ struct PageEditorView: View {
         }
     }
 
-    private static var formatBarPlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .phone ? .bottomBar : .automatic
-        #else
-        .automatic
-        #endif
+    // MARK: Format bar
+    // REM: Grok's audit 2275225: seven buttons in a system toolbar can still spill into the "…"/More
+    // REM: menu on a small iPhone or a split iPad (his rule: no overflow menus). So the format bar is
+    // REM: our own bar: one row when it fits, two rows when it doesn't (contingent sizing, his 11-14
+    // REM: word) — every button always visible. Chosen by size class, not device, so a compact iPad
+    // REM: gets the same bar. Bottom on compact (like Notes and Mail), top on regular width.
+
+    private var formatBar: some View {
+        VStack(spacing: 4) {
+            if let moveHint {
+                Label(moveHint, systemImage: "info.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { textButtons; moveButtons }
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) { textButtons }
+                    HStack(spacing: 4) { moveButtons }
+                }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    @ViewBuilder
+    private var textButtons: some View {
+        barButton("Bold", "bold") { Task { await visual.bold() } }
+            .keyboardShortcut("b", modifiers: .command)
+        barButton("Italic", "italic") { Task { await visual.italic() } }
+            .keyboardShortcut("i", modifiers: .command)
+        barButton("Heading", "textformat.size.larger") { Task { await visual.heading() } }
+            .keyboardShortcut("h", modifiers: [.command, .option])
+        barButton("Body Text", "text.alignleft") { Task { await visual.paragraph() } }
+            .keyboardShortcut("0", modifiers: [.command, .option])
+        barButton("Link", "link") { linkURL = "https://"; showLinkPrompt = true }
+            .keyboardShortcut("k", modifiers: .command)
+    }
+
+    @ViewBuilder
+    private var moveButtons: some View {
+        barButton("Move Up", "arrow.up.to.line") { Task { await move(-1) } }
+            .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+            .help("Move the chosen block up. Or drag the blue handle beside it.")
+        barButton("Move Down", "arrow.down.to.line") { Task { await move(1) } }
+            .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+            .help("Move the chosen block down. Or drag the blue handle beside it.")
+    }
+
+    private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+    }
+
+    private func move(_ direction: Int) async {
+        switch await visual.moveBlock(direction) {
+        case .moved: moveHint = nil
+        case .noBlock: moveHint = "Tap the block you want to move first."
+        case .atEdge: moveHint = direction < 0 ? "That block is already at the top." : "That block is already at the bottom."
+        }
     }
 
     private var publishSheet: some View {

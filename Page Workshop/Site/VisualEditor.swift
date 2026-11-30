@@ -99,25 +99,39 @@ final class VisualEditor {
     // REM: responsive; absolute positions would break it on a phone). Locked header/nav/footer never move.
     // REM: The handle, drop line and outline live OUTSIDE <body>, so they are never saved into the page.
 
-    /// Moves the block holding the cursor up (-1) or down (+1) past its neighbor. False if it can't.
+    enum MoveResult { case moved, noBlock, atEdge }
+
+    /// Moves the block holding the cursor up (-1) or down (+1) past its neighbor.
+    /// REM: Grok's audit 2275225: a move that can't happen must say why, never fail silently.
     @discardableResult
-    func moveBlock(_ direction: Int) async -> Bool {
+    func moveBlock(_ direction: Int) async -> MoveResult {
         let result = try? await page.callJavaScript(
-            "return window.__pwMove ? window.__pwMove(dir) : false",
+            "return window.__pwMove ? window.__pwMove(dir) : 'noblock'",
             arguments: ["dir": direction],
             contentWorld: .defaultClient
         )
-        return (result as? Bool) ?? false
+        switch result as? String {
+        case "moved": return .moved
+        case "edge": return .atEdge
+        default: return .noBlock
+        }
     }
 
     private static let blocksScript = """
     if (window.__pwBlocks) return true;
     window.__pwBlocks = true;
     const root = document.documentElement;
+    // REM: Grok's audit 2275225: system blue for light, dark and Increase Contrast; 44 pt touch target (HIG).
+    const style = document.createElement('style');
+    style.textContent = `:root{--pw-tint:#007AFF}
+    @media (prefers-color-scheme: dark){:root{--pw-tint:#0A84FF}}
+    @media (prefers-contrast: more){:root{--pw-tint:#0040DD}}
+    @media (prefers-color-scheme: dark) and (prefers-contrast: more){:root{--pw-tint:#409CFF}}`;
+    root.appendChild(style);
     const make = css => { const d = document.createElement('div'); d.style.cssText = css; d.contentEditable = 'false'; root.appendChild(d); return d; };
-    const outline = make('position:fixed;display:none;z-index:2147483645;border:2px dashed #0A84FF;border-radius:6px;pointer-events:none');
-    const line = make('position:fixed;display:none;z-index:2147483646;height:4px;border-radius:2px;background:#0A84FF;pointer-events:none');
-    const handle = make('position:fixed;display:none;z-index:2147483647;width:30px;height:30px;border-radius:7px;background:#0A84FF;color:#fff;font:20px -apple-system;line-height:30px;text-align:center;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.45)');
+    const outline = make('position:fixed;display:none;z-index:2147483645;border:2px dashed var(--pw-tint);border-radius:6px;pointer-events:none');
+    const line = make('position:fixed;display:none;z-index:2147483646;height:4px;border-radius:2px;background:var(--pw-tint);pointer-events:none');
+    const handle = make('position:fixed;display:none;z-index:2147483647;width:44px;height:44px;border-radius:10px;background:var(--pw-tint);color:#fff;font:24px -apple-system;line-height:44px;text-align:center;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 1px 4px rgba(0,0,0,.45)');
     handle.textContent = '\\u2807\\u2807';
     handle.title = 'Drag to move this block';
     handle.setAttribute('role', 'button');
@@ -141,7 +155,7 @@ final class VisualEditor {
     const show = (box, r) => { box.style.left = r.left + 'px'; box.style.top = r.top + 'px'; box.style.width = r.width + 'px'; box.style.height = r.height + 'px'; box.style.display = 'block'; };
     const place = el => {
         const r = el.getBoundingClientRect();
-        let x = r.left - 36; if (x < 4) x = r.left + 4;
+        let x = r.left - 50; if (x < 4) x = r.left + 4;
         handle.style.left = x + 'px'; handle.style.top = Math.max(4, r.top) + 'px'; handle.style.display = 'block';
     };
     document.addEventListener('mousemove', e => {
@@ -149,12 +163,20 @@ final class VisualEditor {
         if (current) {
             const r = current.getBoundingClientRect();
             // Heading left toward the handle: keep the same block instead of picking its container.
-            if (e.clientX < r.left + 2 && e.clientX >= r.left - 44 && e.clientY >= r.top - 6 && e.clientY <= r.top + 40) return;
+            if (e.clientX < r.left + 2 && e.clientX >= r.left - 56 && e.clientY >= r.top - 6 && e.clientY <= r.top + 50) return;
         }
         const el = blockAt(e.target);
         if (el) { current = el; place(el); }
     }, true);
     document.addEventListener('scroll', () => { if (current && !dragging) place(current); }, true);
+    // REM: Grok's audit 2275225: iPhone and iPad have no hover. Tapping into a block (or moving the
+    // REM: caret there with the keyboard) shows its handle, and it stays until another block is chosen.
+    document.addEventListener('selectionchange', () => {
+        if (dragging) return;
+        const sel = getSelection();
+        const el = sel && sel.rangeCount ? blockAt(sel.anchorNode) : null;
+        if (el) { current = el; place(el); }
+    });
 
     const end = () => {
         dragging = null; drop = null;
@@ -171,7 +193,7 @@ final class VisualEditor {
     });
     handle.addEventListener('pointermove', e => {
         if (!dragging) return;
-        handle.style.left = (e.clientX - 15) + 'px'; handle.style.top = (e.clientY - 15) + 'px';
+        handle.style.left = (e.clientX - 22) + 'px'; handle.style.top = (e.clientY - 22) + 'px';
         if (e.clientY < 50) window.scrollBy(0, -18);
         if (e.clientY > window.innerHeight - 50) window.scrollBy(0, 18);
         show(outline, dragging.getBoundingClientRect());
@@ -194,15 +216,14 @@ final class VisualEditor {
 
     window.__pwMove = dir => {
         const sel = getSelection();
-        if (!sel || !sel.rangeCount) return false;
-        const el = blockAt(sel.anchorNode);
-        if (!el) return false;
+        const el = (sel && sel.rangeCount ? blockAt(sel.anchorNode) : null) || (current && document.body.contains(current) ? current : null);
+        if (!el) return 'noblock';
         const s = dir < 0 ? el.previousElementSibling : el.nextElementSibling;
-        if (!s || !movable(s)) return false;
+        if (!s || !movable(s)) return 'edge';
         if (dir < 0) s.before(el); else s.after(el);
         el.scrollIntoView({ block: 'nearest' });
         current = el; place(el);
-        return true;
+        return 'moved';
     };
     return true;
     """
