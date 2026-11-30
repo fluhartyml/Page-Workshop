@@ -40,7 +40,10 @@ func bar(_ c: CGContext, _ r: CGRect, _ col: CGColor) {
     c.setFillColor(col); c.fillPath()
 }
 
-func page(_ c: CGContext, _ pg: CGRect, _ L: Look, fold foldSize: CGFloat, lines: [CGFloat], lineH: CGFloat, gap: CGFloat, dockRight: Bool = false) {
+func page(_ c: CGContext, _ pg: CGRect, _ L: Look, fold foldSize: CGFloat, lines: [CGFloat], lineH: CGFloat, gap: CGFloat, dockRight: Bool = false, foldLeft: Bool = false) {
+    // His word 11-30: the left page folds on its LEFT corner (mirror the outline + fold only).
+    c.saveGState()
+    if foldLeft { c.translateBy(x: pg.midX * 2, y: 0); c.scaleBy(x: -1, y: 1) }
     let p = CGMutablePath()
     p.move(to: CGPoint(x: pg.minX, y: pg.minY))
     p.addLine(to: CGPoint(x: pg.maxX - foldSize, y: pg.minY))
@@ -55,16 +58,20 @@ func page(_ c: CGContext, _ pg: CGRect, _ L: Look, fold foldSize: CGFloat, lines
     f.addLine(to: CGPoint(x: pg.maxX, y: pg.minY + foldSize))
     f.closeSubpath()
     c.addPath(f); c.setFillColor(L.fold); c.fillPath()
+    c.restoreGState()
     let inset = pg.width * 0.11
     var textW = pg.width - 2 * inset
     if dockRight {
         // His idea 11-30: the blue bar moves to the right side, like the Duo's navigation dock.
+        // His word 11-30: dock bar 1/2 to 1/3 of its first length → 40%, centered in its span.
         let w = lineH * 1.5
-        bar(c, CGRect(x: pg.maxX - inset * 0.7 - w, y: pg.minY + foldSize + inset * 0.6,
-                      width: w, height: pg.maxY - (pg.minY + foldSize + inset * 0.6) - inset * 0.9), L.title)
+        let top = pg.minY + foldSize + inset * 0.6, full = pg.maxY - top - inset * 0.9
+        let len = full * 0.4
+        bar(c, CGRect(x: pg.maxX - inset * 0.7 - w, y: top + (full - len) / 2, width: w, height: len), L.title)
         textW -= w + inset * 0.4
     } else {
-        bar(c, CGRect(x: pg.minX + inset, y: pg.minY + pg.height * 0.11, width: pg.width * 0.49, height: lineH * 1.5), L.title)
+        let tw = pg.width * 0.49
+        bar(c, CGRect(x: foldLeft ? pg.maxX - inset - tw : pg.minX + inset, y: pg.minY + pg.height * 0.11, width: tw, height: lineH * 1.5), L.title)
     }
     for (i, w) in lines.enumerated() {
         bar(c, CGRect(x: pg.minX + inset, y: pg.minY + pg.height * 0.27 + CGFloat(i) * gap,
@@ -148,7 +155,7 @@ func designB(_ L: Look) -> CGImage {
     let h: CGFloat = 600, w: CGFloat = 330, hinge: CGFloat = 26
     let top: CGFloat = 190, left = (S - (2 * w + hinge)) / 2
     page(c, CGRect(x: left, y: top, width: w, height: h), L, fold: 90,
-         lines: [1, 0.85, 1, 0.65, 0.92, 0.78], lineH: 22, gap: 58)
+         lines: [1, 0.85, 1, 0.65, 0.92, 0.78], lineH: 22, gap: 58, foldLeft: true)
     page(c, CGRect(x: left + w + hinge, y: top, width: w, height: h), L, fold: 90,
          lines: [0.9, 1, 0.7, 1, 0.82, 0.6], lineH: 22, gap: 58, dockRight: true)
     stylus(c, at: CGPoint(x: 600, y: 730), length: 430, width: 58, glow: L.glow)
