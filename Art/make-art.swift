@@ -71,7 +71,9 @@ func page(_ c: CGContext, _ pg: CGRect, _ L: Look, fold foldSize: CGFloat, lines
         textW -= w + inset * 0.4
     } else {
         let tw = pg.width * 0.49
-        bar(c, CGRect(x: foldLeft ? pg.maxX - inset - tw : pg.minX + inset, y: pg.minY + pg.height * 0.11, width: tw, height: lineH * 1.5), L.title)
+        bar(c, CGRect(x: foldLeft ? pg.maxX - inset - tw : pg.minX + inset, y: pg.minY + pg.height * 0.11, width: tw, height: lineH * 1.5),
+            // His word 11-30: lighter so it doesn't compete with the dock bar.
+            L.title.copy(alpha: 0.38)!)
     }
     for (i, w) in lines.enumerated() {
         bar(c, CGRect(x: pg.minX + inset, y: pg.minY + pg.height * 0.27 + CGFloat(i) * gap,
