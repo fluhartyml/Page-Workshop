@@ -52,8 +52,9 @@ struct SiteHomeView: View {
                     Text(commit.title)
                     LabeledContent("By", value: commit.commit.author.name)
                     LabeledContent("When", value: commit.commit.author.date.formatted(date: .abbreviated, time: .shortened))
-                    LabeledContent("Commit", value: commit.shortSHA)
-                        .monospaced()
+                    LabeledContent("Commit") {
+                        Text(commit.shortSHA).monospaced()
+                    }
                 } else if isLoading {
                     ProgressView()
                 }
