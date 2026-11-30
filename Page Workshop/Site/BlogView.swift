@@ -71,6 +71,18 @@ struct BlogView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        #if os(macOS)
+                        // REM: Grok 17:40: a Mac has no swipe, so Delete is a visible button on the row.
+                        .overlay(alignment: .trailing) {
+                            Button(role: .destructive) { pendingDelete = entry } label: {
+                                Label("Delete Entry", systemImage: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .labelStyle(.iconOnly)
+                            .help("Delete Entry")
+                            .accessibilityLabel("Delete \(entry.title)")
+                        }
+                        #endif
                         .accessibilityLabel(entry.title)
                         .accessibilityHint("Opens this entry in the editor")
                         .swipeActions {
@@ -120,6 +132,7 @@ struct BlogView: View {
             Button("Delete Entry", role: .destructive) {
                 if let entry = pendingDelete { Task { await delete(entry) } }
             }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
         } message: {
             Text("Its card and its page come off the website in one change. The change is kept in the website's history, so it can be restored.")
         }
@@ -208,7 +221,7 @@ struct BlogView: View {
             imagePath = "media/blog/\(slug).jpg"
             binary[imagePath] = photo
         } else {
-            imagePath = Self.placeholderCandidates.first { entry(for: $0) != nil } ?? ""
+            imagePath = placeholderImage(sectionEntries: sectionEntries) ?? ""
         }
 
         let depth = folder.split(separator: "/").count
@@ -259,11 +272,20 @@ struct BlogView: View {
         isWorking = false
     }
 
-    /// The site's own placeholder images, used when an entry has no photo (iWeb's placeholder).
-    static let placeholderCandidates = [
-        "media/blog/claude-sessions-placeholder.png",
-        "media/blog/PlaceHolder.GIF",
-    ]
+    /// The website's own placeholder image, used when an entry has no photo (iWeb's placeholder).
+    /// REM: Grok 17:40: never bake one site's file names into the app. Found from the site itself:
+    /// REM: a card in this section already using a placeholder, else any image file named
+    /// REM: "placeholder" on the site. None found → the card has no picture.
+    private func placeholderImage(sectionEntries: [BlogEntry]) -> String? {
+        let isPlaceholder: (String) -> Bool = { $0.range(of: "placeholder", options: .caseInsensitive) != nil }
+        if let used = sectionEntries.compactMap(\.thumbnail).first(where: isPlaceholder) {
+            return used
+        }
+        let images: Set<String> = ["png", "jpg", "jpeg", "gif", "webp"]
+        return files.first {
+            isPlaceholder($0.name) && images.contains(($0.path as NSString).pathExtension.lowercased())
+        }?.path
+    }
 }
 
 // MARK: - New Entry
@@ -349,6 +371,7 @@ struct NewEntryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
                         .disabled(isPublishing)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -356,6 +379,7 @@ struct NewEntryView: View {
                         ProgressView()
                     } else {
                         Button("Publish") { Task { await send() } }
+                            .keyboardShortcut(.defaultAction)
                             .disabled(!canPublish)
                             .accessibilityLabel("Publish entry")
                     }
