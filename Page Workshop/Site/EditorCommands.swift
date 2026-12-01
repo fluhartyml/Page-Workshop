@@ -21,7 +21,7 @@ struct EditorCommands: Commands {
             Button("Code") { mode = .code }
                 .keyboardShortcut("1", modifiers: .command)
                 .disabled(mode == nil)
-            Button("Visual") { mode = .visual }
+            Button("Rich") { mode = .visual }
                 .keyboardShortcut("2", modifiers: .command)
                 .disabled(mode == nil)
             Button("Preview") { mode = .preview }

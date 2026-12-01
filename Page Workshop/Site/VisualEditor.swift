@@ -43,7 +43,7 @@ final class VisualEditor {
         guard let open = rest.firstMatch(of: /<body[^>]*>/.ignoresCase()),
               let close = rest.ranges(of: /<\/body\s*>/.ignoresCase()).last,
               open.range.upperBound <= close.lowerBound else {
-            errorMessage = "Visual editing needs a page with a <body> section. Use Code for this file."
+            errorMessage = "Rich editing needs a page with a <body> section. Use Code for this file."
             return false
         }
         beforeBody = String(rest[..<open.range.upperBound])

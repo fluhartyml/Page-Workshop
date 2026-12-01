@@ -44,7 +44,7 @@ struct PageEditorView: View {
     private var sideBySide: Bool { sizeClass != .compact }
 
     enum Mode: String, CaseIterable, Identifiable {
-        case code = "Code", visual = "Visual", preview = "Preview"
+        case code = "Code", visual = "Rich", preview = "Preview"
         var id: Self { self }
     }
 
@@ -135,12 +135,12 @@ struct PageEditorView: View {
     private var visualView: some View {
         if visualAvailable {
             WebView(visual.page)
-                .accessibilityLabel("Visual editor")
+                .accessibilityLabel("Rich editor")
                 // REM: Grok's audit d9171c6: safeAreaBar (iOS/macOS 26) is Apple's host for a custom bar of controls.
                 .safeAreaBar(edge: sideBySide ? .top : .bottom, spacing: 0) { formatBar }
         } else {
             ContentUnavailableView(
-                "Visual Editing Isn't Available",
+                "Rich Editing Isn’t Available",
                 systemImage: "doc.richtext",
                 description: Text(visual.errorMessage ?? "Use Code for this file.")
             )
