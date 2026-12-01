@@ -109,7 +109,7 @@ struct WorkspaceView: View {
         // REM: open. HIG Toolbars: "Make sure the meaning of each control is clear." Every screen
         // REM: shows it in its own toolbar beside GitHub (see WindowRefresh), so a pushed screen
         // REM: keeps it (his build 29 wiki page had none).
-        .environment(\.windowRefresh, WindowRefresh(isBusy: files.isLoading) {
+        .environment(\.windowRefresh, WindowRefresh(isBusy: files.isLoading, count: refreshCount) {
             Task { await refreshAll() }
         })
         .task { await reload() }

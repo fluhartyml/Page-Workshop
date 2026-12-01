@@ -101,6 +101,9 @@ extension FocusedValues {
 /// REM: was pushed on top (a wiki page had no Refresh). Each screen now carries it, next to GitHub.
 struct WindowRefresh {
     let isBusy: Bool
+    /// Goes up by one on every press. Open editors watch it through the environment, which
+    /// reaches pushed screens reliably (a value passed through NavigationLink may not).
+    var count = 0
     let action: () -> Void
 }
 

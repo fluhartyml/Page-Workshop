@@ -41,6 +41,8 @@ struct PageEditorView: View {
     @State private var moveHint: String?
     /// True after a draft failed to save, so the alert shows once, not on every keystroke.
     @State private var draftSaveFailed = false
+    @State private var showReloadConfirm = false
+    @Environment(\.windowRefresh) private var windowRefresh
 
     private var hasChanges: Bool { text != original }
     private var sideBySide: Bool { sizeClass != .compact }
@@ -107,9 +109,17 @@ struct PageEditorView: View {
         .gitHubLink(.file(file.path, repo: account.repositoryName, branch: account.branchName, noun: "Page"))
         .sheet(isPresented: $showPublish) { publishSheet }
         .task(id: file.path) { await open() }
-        // REM: Refresh hands the editor the file's newest version. Read it again only when there are
-        // REM: no unpublished changes, so Refresh never throws away his edits (Grok's rule).
-        .onChange(of: file.sha) { if !hasChanges && !isPublishing { Task { await open() } } }
+        // REM: His word 2026-12-01: "it needs to refresh when pressed". Refresh always reads the
+        // REM: page again from GitHub; with unpublished changes it asks first (Grok's rule).
+        .onChange(of: windowRefresh?.count) {
+            if hasChanges { showReloadConfirm = true } else { Task { await reloadFromGitHub() } }
+        }
+        .confirmationDialog("Reload \(file.name) from GitHub?", isPresented: $showReloadConfirm, titleVisibility: .visible) {
+            Button("Reload", role: .destructive) { Task { await reloadFromGitHub() } }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("Your unpublished changes to this page are thrown away.")
+        }
         .task(id: mode) { await enter(mode) }
         .task(id: mode == .visual) { await keepVisualSynced() }
         .alert("Add a Link", isPresented: $showLinkPrompt) {
@@ -353,6 +363,30 @@ struct PageEditorView: View {
         }
         isLoading = false
         await enter(mode)
+    }
+
+    /// Reads the page's newest version on the branch straight from GitHub (not the sidebar's list,
+    /// which may still be loading) and throws away any draft.
+    private func reloadFromGitHub() async {
+        guard !isPublishing, let client = account.client else { return }
+        errorMessage = nil
+        do {
+            guard let sha = try await client.currentBlobSHA(of: repo, path: file.path, branch: branch) else {
+                errorMessage = "\(file.name) isn't on \(branch) anymore."
+                return
+            }
+            let current = try await client.text(of: repo, blobSHA: sha)
+            DraftStore.discard(repo: repo, branch: branch, path: file.path)
+            isLoading = true
+            original = current
+            text = current
+            baseSHA = sha
+            statusMessage = nil
+            isLoading = false
+            await enter(mode)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// Switching views: leaving Visual brings its edits into the code first.

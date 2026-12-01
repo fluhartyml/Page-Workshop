@@ -92,6 +92,8 @@ struct WikiPageEditorView: View {
     @State private var statusMessage: String?
     @State private var errorMessage: String?
     @State private var draftSaveFailed = false
+    @State private var showReloadConfirm = false
+    @Environment(\.windowRefresh) private var windowRefresh
 
     // REM: Wiki pages are Markdown (or another wiki markup), not HTML, so there's no Rich view here —
     // REM: only views that work (his no-placeholders rule). Preview is GitHub's own rendering.
@@ -156,10 +158,18 @@ struct WikiPageEditorView: View {
         .gitHubLink(.wikiPage(page.path, repo: wiki.repo))
         .sheet(isPresented: $showPublish) { publishSheet }
         .task { open() }
-        // REM: His 2026-12-01 Refresh on a wiki page showed the text from when he opened it, though
-        // REM: GitHub had a newer one. Refresh now reads the page again — but only when there are no
-        // REM: unsaved changes, so it never throws away his edits (Grok's rule for open editors).
-        .onChange(of: refreshCount) { Task { await reloadIfUnchanged() } }
+        // REM: His word 2026-12-01: "it needs to refresh when pressed". Refresh always reads the
+        // REM: page again from GitHub. With unsaved changes it asks first, because reloading throws
+        // REM: them away (Grok's rule: never silently reload an editor over a draft).
+        .onChange(of: windowRefresh?.count) {
+            if hasChanges { showReloadConfirm = true } else { Task { await reloadFromGitHub() } }
+        }
+        .confirmationDialog("Reload \(page.title) from GitHub?", isPresented: $showReloadConfirm, titleVisibility: .visible) {
+            Button("Reload", role: .destructive) { Task { await reloadFromGitHub() } }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("Your unsaved changes to this page are thrown away.")
+        }
         .onChange(of: text) { _, newValue in saveDraft(newValue) }
     }
 
@@ -267,15 +277,15 @@ struct WikiPageEditorView: View {
         }
     }
 
-    private func reloadIfUnchanged() async {
-        guard !hasChanges, !isPublishing, let client = account.client, let current else { return }
+    private func reloadFromGitHub() async {
+        guard !isPublishing, let client = account.client, let current else { return }
         do {
             let fresh = try await client.openWiki(current.repo)
-            guard !hasChanges else { return }
             guard let freshPage = fresh.pages.first(where: { $0.path == (currentPage ?? page).path }) else {
                 errorMessage = "This page isn't in the wiki anymore."
                 return
             }
+            DraftStore.discard(repo: draftRepo, branch: current.ref, path: freshPage.path)
             self.current = fresh
             self.currentPage = freshPage
             original = fresh.text(of: freshPage)
