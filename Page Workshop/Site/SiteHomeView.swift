@@ -14,6 +14,8 @@ struct SiteHomeView: View {
     var canOpen: (String) -> Bool = { _ in false }
     /// Opens the page at this path in the editor.
     var openPage: (String) -> Void = { _ in }
+    /// The window's one Refresh button bumps this; a change reloads this screen.
+    var refreshCount = 0
 
     @State private var pages: GitHubPages?
     @State private var pagesChecked = false
@@ -103,19 +105,8 @@ struct SiteHomeView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(account.repositoryName.map { $0.components(separatedBy: "/").last ?? $0 } ?? "Website")
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    Task { await load() }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(isLoading)
-                .accessibilityLabel("Refresh")
-            }
-        }
-        .task { await load() }
+        // REM: No refresh button of its own — the window has one (his word 2026-12-01).
+        .task(id: refreshCount) { await load() }
         .refreshable { await load() }
     }
 

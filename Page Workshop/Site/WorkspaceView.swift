@@ -65,17 +65,6 @@ struct WorkspaceView: View {
             }
             .searchable(text: $filter, prompt: "Find a page")
             .navigationTitle(siteName)
-            .toolbar {
-                ToolbarItem {
-                    Button {
-                        Task { await reload() }
-                    } label: {
-                        Label("Reload Pages", systemImage: "arrow.clockwise")
-                    }
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
-                    .accessibilityLabel("Reload pages")
-                }
-            }
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 220, ideal: 280)
             #endif
@@ -92,7 +81,7 @@ struct WorkspaceView: View {
                         Task { await reload() }
                     }
                 case .wikis:
-                    WikisView()
+                    WikisView(refreshCount: refreshCount)
                 case .blog:
                     BlogView(files: files.all, openPage: open) {
                         Task { await reload() }
@@ -100,12 +89,38 @@ struct WorkspaceView: View {
                 default:
                     SiteHomeView(
                         canOpen: { path in files.all.contains { $0.path == path } },
-                        openPage: open
+                        openPage: open,
+                        refreshCount: refreshCount
                     )
+                }
+            }
+            // REM: ONE refresh button for the whole window (his word 2026-12-01: "not two, one" —
+            // REM: there had been three: sidebar, Overview, Wikis). It reloads the sidebar's pages
+            // REM: AND whatever is open. HIG Toolbars: "Make sure the meaning of each control is
+            // REM: clear. Don't make people guess or experiment." Common actions go in the main
+            // REM: toolbar, so it lives on the detail side, not in the sidebar.
+            .toolbar {
+                ToolbarItem {
+                    Button {
+                        Task { await refreshAll() }
+                    } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(files.isLoading)
+                    .accessibilityLabel("Refresh")
                 }
             }
         }
         .task { await reload() }
+    }
+
+    /// Bumped by the Refresh button; the open screen reloads when it changes.
+    @State private var refreshCount = 0
+
+    private func refreshAll() async {
+        refreshCount += 1
+        await reload()
     }
 
     /// Opens the page at this path in the editor, if the site has it.

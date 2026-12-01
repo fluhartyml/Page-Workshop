@@ -12,6 +12,8 @@ import SwiftUI
 
 struct WikisView: View {
     @Environment(AccountModel.self) private var account
+    /// The window's one Refresh button bumps this; a change checks the wikis again.
+    var refreshCount = 0
     @State private var wikis: [(repo: GitHubRepository, access: WikiAccess)] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -36,18 +38,8 @@ struct WikisView: View {
             }
         }
         .navigationTitle("Wikis")
-        .toolbar {
-            ToolbarItem {
-                Button {
-                    Task { await load() }
-                } label: {
-                    Label("Check Again", systemImage: "arrow.clockwise")
-                }
-                .disabled(isLoading)
-                .accessibilityLabel("Check again")
-            }
-        }
-        .task { await load() }
+        // REM: No refresh button of its own — the window has one (his word 2026-12-01).
+        .task(id: refreshCount) { await load() }
     }
 
     @ViewBuilder
