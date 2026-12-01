@@ -62,25 +62,32 @@ struct PageEditorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if isLoading {
-                ProgressView("Opening \(file.name)…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                switch mode {
-                case .code:
-                    if sideBySide {
-                        HStack(spacing: 0) {
-                            editor
-                            Divider()
-                            preview
-                        }
-                    } else {
+            // REM: Crash 2026-12-01 (build 33, his screen): WebKit stops the app when a WebPage is put
+            // REM: in a new WebView while an old one still shows it. Switching views, Refresh and
+            // REM: loading used to rebuild the WebViews. Now each WebView is made once per editor and
+            // REM: only shown or hidden; loading is drawn over the panes instead of replacing them.
+            ZStack {
+                HStack(spacing: 0) {
+                    if mode == .code {
                         editor
+                        if sideBySide { Divider() }
                     }
-                case .visual:
-                    visualView
-                case .preview:
                     preview
+                        .frame(maxWidth: showsPreview ? .infinity : 0)
+                        .opacity(showsPreview ? 1 : 0)
+                        .allowsHitTesting(showsPreview)
+                        .accessibilityHidden(!showsPreview)
+                }
+                visualView
+                    .opacity(mode == .visual ? 1 : 0)
+                    .allowsHitTesting(mode == .visual)
+                    .accessibilityHidden(mode != .visual)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(isLoading ? 0 : 1)
+            .overlay {
+                if isLoading {
+                    ProgressView("Opening \(file.name)…")
                 }
             }
         }
@@ -158,20 +165,27 @@ struct PageEditorView: View {
             }
     }
 
-    @ViewBuilder
+    /// The preview shows beside the code on wide screens, or on its own in Preview.
+    private var showsPreview: Bool { mode == .preview || (mode == .code && sideBySide) }
+
     private var visualView: some View {
-        if visualAvailable {
-            WebView(visual.page)
-                .accessibilityLabel("Rich editor")
-                // REM: Grok's audit d9171c6: safeAreaBar (iOS/macOS 26) is Apple's host for a custom bar of controls.
-                .safeAreaBar(edge: sideBySide ? .top : .bottom, spacing: 0) { formatBar }
-        } else {
-            ContentUnavailableView(
-                "Rich Editing Isn’t Available",
-                systemImage: "doc.richtext",
-                description: Text(visual.errorMessage ?? "Use Code for this file.")
-            )
-        }
+        WebView(visual.page)
+            .accessibilityLabel("Rich editor")
+            // REM: Grok's audit d9171c6: safeAreaBar (iOS/macOS 26) is Apple's host for a custom bar of controls.
+            // REM: The bar exists only in Rich, so its ⌘B/⌘I shortcuts don't fire from Code or Preview.
+            .safeAreaBar(edge: sideBySide ? .top : .bottom, spacing: 0) {
+                if mode == .visual && visualAvailable { formatBar }
+            }
+            .overlay {
+                if !visualAvailable {
+                    ContentUnavailableView(
+                        "Rich Editing Isn’t Available",
+                        systemImage: "doc.richtext",
+                        description: Text(visual.errorMessage ?? "Use Code for this file.")
+                    )
+                    .background(.background)
+                }
+            }
     }
 
     @ToolbarContentBuilder

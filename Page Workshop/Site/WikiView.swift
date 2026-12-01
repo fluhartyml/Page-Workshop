@@ -105,6 +105,8 @@ struct WikiPageEditorView: View {
     private var hasChanges: Bool { text != original }
     private var sideBySide: Bool { sizeClass != .compact }
     private var draftRepo: String { "\(wiki.repo).wiki" }
+    private var showsEditor: Bool { !page.isMarkdown || mode == .code }
+    private var showsPreview: Bool { page.isMarkdown && (sideBySide || mode != .code) }
 
     var body: some View {
         // REM: Same as the page editor (Grok's audit): errors are a standard alert, status a plain Label.
@@ -114,18 +116,19 @@ struct WikiPageEditorView: View {
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !page.isMarkdown || mode == .code {
-                if sideBySide && page.isMarkdown {
-                    HStack(spacing: 0) {
-                        editor
-                        Divider()
-                        previewView
-                    }
-                } else {
+            // REM: Crash 2026-12-01 (page editor, build 33): WebKit stops the app when a WebPage goes
+            // REM: into a new WebView while an old one still shows it. The preview's WebView is made
+            // REM: once and only shown or hidden, never rebuilt when the view switches.
+            HStack(spacing: 0) {
+                if showsEditor {
                     editor
+                    if showsPreview { Divider() }
                 }
-            } else {
                 previewView
+                    .frame(maxWidth: showsPreview ? .infinity : 0)
+                    .opacity(showsPreview ? 1 : 0)
+                    .allowsHitTesting(showsPreview)
+                    .accessibilityHidden(!showsPreview)
             }
         }
         // REM: Code · Preview shows only in compact width; it sits under the title so the page
