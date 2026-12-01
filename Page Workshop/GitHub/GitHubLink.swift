@@ -130,6 +130,10 @@ private struct GitHubLinkModifier: ViewModifier {
                         .help(link.title)
                         .accessibilityLabel("GitHub \(link.noun.lowercased())")
                     }
+                    // REM: HIG Toolbars: "Group toolbar items logically by function." Opening GitHub
+                    // REM: isn't an edit, so a fixed space keeps it out of Undo · Publish's group (his
+                    // REM: build 28 screen showed Refresh, GitHub, Undo and Publish in one group).
+                    ToolbarSpacer(.fixed)
                 }
             }
             // REM: The screen in front names the menu command's destination too. onAppear fires
