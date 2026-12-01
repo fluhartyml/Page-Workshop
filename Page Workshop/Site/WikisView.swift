@@ -2,7 +2,7 @@
 //  WikisView.swift
 //  Page Workshop
 //
-//  // REM: Step 1 of wiki editing: which wikis this token can change. Like the website picker
+//  // REM: Step 1 of wiki editing: which wikis this token can change. A row opens that wiki (step 2). Like the website picker
 //  // REM: (his word 2026-11-30: "only show websites it has write permission on"), only wikis on
 //  // REM: repos the token can write to are listed. Nothing here writes to GitHub.
 //  // REM: Editing pages comes next (Claude + Grok's call, his word 2026-11-30: "this is your guys project").
@@ -42,22 +42,35 @@ struct WikisView: View {
         .task(id: refreshCount) { await load() }
     }
 
+    private func rowLabel(_ repo: GitHubRepository) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(repo.name)
+            if let description = repo.description, !description.isEmpty {
+                Text(description)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private func section(_ title: String, _ access: WikiAccess, footer: String?) -> some View {
         let rows = wikis.filter { $0.access == access }
         if !rows.isEmpty {
             Section {
                 ForEach(rows, id: \.repo.id) { row in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.repo.name)
-                        if let description = row.repo.description, !description.isEmpty {
-                            Text(description)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                    // REM: Only a wiki that can be edited opens; the others have nothing to edit yet.
+                    if access == .editable {
+                        NavigationLink {
+                            WikiView(repo: row.repo, refreshCount: refreshCount)
+                        } label: {
+                            rowLabel(row.repo)
                         }
+                    } else {
+                        rowLabel(row.repo)
                     }
-                    .accessibilityElement(children: .combine)
                 }
             } header: {
                 Text("\(title) (\(rows.count))")
