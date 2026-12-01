@@ -11,6 +11,7 @@
 import SwiftUI
 
 struct ChangeView: View {
+    @Environment(AccountModel.self) private var account
     let commit: GitHubCommit
     /// True when the path is in the site's current file list, so the editor can open it.
     let canOpen: (String) -> Bool
@@ -46,6 +47,7 @@ struct ChangeView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Newest Change")
+        .gitHubLink(.commit(commit.sha, repo: account.repositoryName))
     }
 
     private var files: [GitHubChangedFile] { commit.files ?? [] }

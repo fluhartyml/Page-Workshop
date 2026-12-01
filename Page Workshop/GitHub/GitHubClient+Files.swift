@@ -72,43 +72,43 @@ extension GitHubClient {
         let headCommit: GitHubCommitObject = try await get("repos/\(repo)/git/commits/\(head.object.sha)")
 
         // 3. One blob per changed file.
-        var entries: [[String: Any]] = []
+        var entries: [TreeEntryBody] = []
         for (path, text) in changes.sorted(by: { $0.key < $1.key }) {
             let blob: GitHubSHA = try await post(
                 "repos/\(repo)/git/blobs",
-                ["content": Data(text.utf8).base64EncodedString(), "encoding": "base64"]
+                BlobBody(content: Data(text.utf8).base64EncodedString())
             )
-            entries.append(["path": path, "mode": "100644", "type": "blob", "sha": blob.sha])
+            entries.append(TreeEntryBody(path: path, sha: blob.sha))
         }
         // REM: Images (a blog entry's photo) ride in the same commit as the page that shows them.
         for (path, data) in binary.sorted(by: { $0.key < $1.key }) {
             let blob: GitHubSHA = try await post(
                 "repos/\(repo)/git/blobs",
-                ["content": data.base64EncodedString(), "encoding": "base64"]
+                BlobBody(content: data.base64EncodedString())
             )
-            entries.append(["path": path, "mode": "100644", "type": "blob", "sha": blob.sha])
+            entries.append(TreeEntryBody(path: path, sha: blob.sha))
         }
         // REM: A null SHA removes the file in this commit (Delete Entry). It stays in git history,
         // REM: so nothing is ever lost: History can bring it back.
         for path in deletions.sorted() {
-            entries.append(["path": path, "mode": "100644", "type": "blob", "sha": NSNull()])
+            entries.append(TreeEntryBody(path: path, sha: nil))
         }
 
         // 4. A tree on top of the current one, then the commit.
         let tree: GitHubSHA = try await post(
             "repos/\(repo)/git/trees",
-            ["base_tree": headCommit.tree.sha, "tree": entries]
+            TreeBody(baseTree: headCommit.tree.sha, tree: entries)
         )
         let commit: GitHubSHA = try await post(
             "repos/\(repo)/git/commits",
-            ["message": message, "tree": tree.sha, "parents": [head.object.sha]]
+            CommitBody(message: message, tree: tree.sha, parents: [head.object.sha])
         )
 
         // 5. Move the branch forward. force=false: if it moved meanwhile, GitHub refuses.
         do {
             return try await send(
                 "PATCH", "repos/\(repo)/git/refs/heads/\(branch)",
-                body: try JSONSerialization.data(withJSONObject: ["sha": commit.sha, "force": false])
+                body: try Self.bodyEncoder.encode(RefBody(sha: commit.sha, force: false))
             )
         } catch GitHubError.http(422, _) {
             throw PublishError.branchMoved
@@ -117,8 +117,16 @@ extension GitHubClient {
 
     // MARK: Helpers
 
-    private func post<T: Decodable>(_ path: String, _ body: [String: Any]) async throws -> T {
-        try await send("POST", path, body: try JSONSerialization.data(withJSONObject: body))
+    private func post<T: Decodable, B: Encodable>(_ path: String, _ body: B) async throws -> T {
+        try await send("POST", path, body: try Self.bodyEncoder.encode(body))
+    }
+
+    /// REM: Grok's audit: typed Codable request bodies, not [String: Any] and JSONSerialization.
+    /// REM: Keys go out snake_case (base_tree), as GitHub expects.
+    private static var bodyEncoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return encoder
     }
 
     private func get<T: Decodable>(_ path: String, query: [String: String] = [:]) async throws -> T {
@@ -130,6 +138,47 @@ extension GitHubClient {
             .map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }
             .joined(separator: "/")
     }
+}
+
+// MARK: - Request bodies (Git Data API)
+
+private struct BlobBody: Encodable {
+    let content: String
+    var encoding = "base64"
+}
+
+private struct TreeEntryBody: Encodable {
+    let path: String
+    var mode = "100644"
+    var type = "blob"
+    /// nil removes the file in this commit; it must go out as JSON null, not be left out.
+    let sha: String?
+
+    enum CodingKeys: String, CodingKey { case path, mode, type, sha }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(path, forKey: .path)
+        try container.encode(mode, forKey: .mode)
+        try container.encode(type, forKey: .type)
+        if let sha { try container.encode(sha, forKey: .sha) } else { try container.encodeNil(forKey: .sha) }
+    }
+}
+
+private struct TreeBody: Encodable {
+    let baseTree: String
+    let tree: [TreeEntryBody]
+}
+
+private struct CommitBody: Encodable {
+    let message: String
+    let tree: String
+    let parents: [String]
+}
+
+private struct RefBody: Encodable {
+    let sha: String
+    let force: Bool
 }
 
 enum PublishError: LocalizedError {

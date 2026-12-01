@@ -38,6 +38,7 @@ struct WikisView: View {
             }
         }
         .navigationTitle("Wikis")
+        .gitHubLink(.repositories(account.user?.login))
         // REM: No refresh button of its own — the window has one (his word 2026-12-01).
         .task(id: refreshCount) { await load() }
     }

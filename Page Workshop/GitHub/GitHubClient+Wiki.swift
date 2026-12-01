@@ -28,16 +28,24 @@ extension GitHubClient {
 
     /// What this token can do with `repo`'s wiki. Writes nothing.
     func wikiAccess(of repo: String) async throws -> WikiAccess {
-        switch try await wikiAdvertisement(of: repo, service: "git-receive-pack") {
+        let status = try await wikiAdvertisement(of: repo, service: "git-receive-pack")
+        switch status {
         case 200:
             return .editable
         case 401, 403:
             return .readOnly
-        default:
+        case 404:
             // REM: 404 means either "no wiki repo yet" or "no access at all". Reading tells them
             // REM: apart: a wiki that can be read exists, so a refused push means read-only.
-            return try await wikiAdvertisement(of: repo, service: "git-upload-pack") == 200
-                ? .readOnly : .noPagesYet
+            switch try await wikiAdvertisement(of: repo, service: "git-upload-pack") {
+            case 200: return .readOnly
+            case 401, 403, 404: return .noPagesYet
+            case let other: throw GitHubError.http(other, nil)
+            }
+        default:
+            // REM: Grok's audit: a 429 (too many requests) or 5xx is GitHub having trouble, not an
+            // REM: answer about the wiki. Say so instead of filing the wiki under the wrong heading.
+            throw GitHubError.http(status, nil)
         }
     }
 

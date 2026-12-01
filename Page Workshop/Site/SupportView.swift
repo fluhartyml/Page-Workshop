@@ -16,6 +16,8 @@ struct SupportView: View {
     @Environment(AccountModel.self) private var account
     let files: [GitHubTreeEntry]
     let openPage: (String) -> Void
+    /// The window's one Refresh button bumps this; a change reloads this screen (Grok's audit a4f1266).
+    var refreshCount = 0
     let onPublished: () -> Void
 
     @State private var index: SupportIndex?
@@ -92,7 +94,9 @@ struct SupportView: View {
         } message: {
             Text("Its TestFlight Join link comes off the support index. Its support page stays as it is.")
         }
-        .task { await load() }
+        .task(id: refreshCount) { await load() }
+        .gitHubLink(.folder((SupportFormat.indexPath as NSString).deletingLastPathComponent,
+                            repo: account.repositoryName, branch: account.branchName, noun: "Support Pages"))
     }
 
     private func row(_ app: SupportApp) -> some View {

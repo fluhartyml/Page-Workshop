@@ -25,7 +25,9 @@ struct SitePickerView: View {
     }
 
     var body: some View {
-        Form {
+        // REM: Grok's audit: a standard List with selection and .searchable, not hand-built Form
+        // REM: rows with a drawn checkmark. The system draws the selected row and its VoiceOver state.
+        List(selection: selectionBinding) {
             Section {
                 Text("Choose the website you want to edit.")
                     .foregroundStyle(.secondary)
@@ -34,7 +36,6 @@ struct SitePickerView: View {
             if let errorMessage {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
                     Button("Try Again") { Task { await loadRepositories() } }
                         .accessibilityLabel("Try again")
                 }
@@ -47,38 +48,19 @@ struct SitePickerView: View {
                     Text("This token can't change any website. On GitHub, give the token access to your website's repository, with Contents set to Read and write.")
                         .foregroundStyle(.secondary)
                 } else {
-                    if repositories.count > 8 {
-                        TextField("Filter", text: $filter)
-                            .autocorrectionDisabled()
-                            .accessibilityLabel("Filter")
-                    }
                     ForEach(filtered) { repo in
-                        Button {
-                            select(repo)
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(repo.fullName)
-                                        .foregroundStyle(.primary)
-                                    if let description = repo.description, !description.isEmpty {
-                                        Text(description)
-                                            .font(.footnote)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(2)
-                                    }
-                                }
-                                Spacer()
-                                if selectedRepository == repo {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(.tint)
-                                        .accessibilityHidden(true)
-                                }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(repo.fullName)
+                            if let description = repo.description, !description.isEmpty {
+                                Text(description)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
                             }
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .tag(repo.id)
+                        .accessibilityElement(children: .combine)
                         .accessibilityLabel(repo.name)
-                        .accessibilityAddTraits(selectedRepository == repo ? .isSelected : [])
                     }
                 }
             }
@@ -108,7 +90,7 @@ struct SitePickerView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .searchable(text: $filter, prompt: "Find a website")
         .navigationTitle("Choose Your Website")
         // REM: Grok's audit afdd4ec must-fix #1: never a dead end. Cancel goes back to the current
         // REM: website (when there is one); Sign Out lets you try a different token.
@@ -125,7 +107,21 @@ struct SitePickerView: View {
                     .accessibilityLabel("Sign out")
             }
         }
+        // REM: An account screen, so the GitHub button opens the profile (his ask 2026-12-01).
+        .gitHubLink(.profile(account.user?.login))
         .task { await loadRepositories() }
+    }
+
+    /// The list's selection is the chosen repository's id; picking a row loads its branches.
+    private var selectionBinding: Binding<GitHubRepository.ID?> {
+        Binding(
+            get: { selectedRepository?.id },
+            set: { id in
+                guard let id, id != selectedRepository?.id,
+                      let repo = repositories.first(where: { $0.id == id }) else { return }
+                select(repo)
+            }
+        )
     }
 
     private func loadRepositories() async {

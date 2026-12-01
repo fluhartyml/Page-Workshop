@@ -39,6 +39,8 @@ struct PageEditorView: View {
     @State private var showUndoConfirm = false
     @State private var siteAddress: URL?
     @State private var moveHint: String?
+    /// True after a draft failed to save, so the alert shows once, not on every keystroke.
+    @State private var draftSaveFailed = false
 
     private var hasChanges: Bool { text != original }
     private var sideBySide: Bool { sizeClass != .compact }
@@ -49,19 +51,13 @@ struct PageEditorView: View {
     }
 
     var body: some View {
+        // REM: Grok's audit: no hand-made red and green banners. Errors are a standard alert;
+        // REM: a status line is a plain Label.
         VStack(spacing: 0) {
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.red.opacity(0.08))
-            }
             if let statusMessage {
                 Label(statusMessage, systemImage: "checkmark.circle")
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.green.opacity(0.08))
             }
 
             if isLoading {
@@ -86,11 +82,29 @@ struct PageEditorView: View {
                 }
             }
         }
+        // REM: Grok's audit: on iPhone the picker in the title spot hid the page name. In compact
+        // REM: width it sits in a bar under the title instead, so the name stays.
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if !sideBySide {
+                modePicker
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+            }
+        }
         .navigationTitle(file.name)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar { toolbar }
+        .alert("Something Went Wrong", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .gitHubLink(.file(file.path, repo: account.repositoryName, branch: account.branchName, noun: "Page"))
         .sheet(isPresented: $showPublish) { publishSheet }
         .task(id: file.path) { await open() }
         .task(id: mode) { await enter(mode) }
@@ -149,13 +163,8 @@ struct PageEditorView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Picker("View", selection: $mode) {
-                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-            .accessibilityLabel("View")
+        if sideBySide {
+            ToolbarItem(placement: .principal) { modePicker }
         }
         ToolbarItemGroup {
             // REM: Grok's audit afdd4ec: throwing away a draft is destructive, so it asks first.
@@ -187,6 +196,15 @@ struct PageEditorView: View {
             .keyboardShortcut(.return, modifiers: .command)
             .accessibilityLabel("Publish")
         }
+    }
+
+    private var modePicker: some View {
+        Picker("View", selection: $mode) {
+            ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+        .accessibilityLabel("View")
     }
 
     // MARK: Format bar
@@ -369,8 +387,14 @@ struct PageEditorView: View {
         if value == original {
             DraftStore.discard(repo: repo, branch: branch, path: file.path)
         } else {
-            DraftStore.save(Draft(text: value, baseSHA: baseSHA, saved: .now),
-                            repo: repo, branch: branch, path: file.path)
+            do {
+                try DraftStore.save(Draft(text: value, baseSHA: baseSHA, saved: .now),
+                                    repo: repo, branch: branch, path: file.path)
+                draftSaveFailed = false
+            } catch {
+                if !draftSaveFailed { errorMessage = DraftStore.failureMessage(error) }
+                draftSaveFailed = true
+            }
         }
     }
 

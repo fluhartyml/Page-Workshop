@@ -36,14 +36,17 @@ enum DraftStore {
         return try? JSONDecoder().decode(Draft.self, from: data)
     }
 
-    static func save(_ draft: Draft, repo: String, branch: String, path: String) {
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(draft)
-            try data.write(to: url(repo: repo, branch: branch, path: path), options: .atomic)
-        } catch {
-            // A draft that can't be written is still in memory; the editor keeps showing it.
-        }
+    /// REM: Grok's audit: a failed save used to be swallowed. It throws now, so the editor can say
+    /// REM: the draft wasn't kept (the text is still in the editor until the page is left).
+    static func save(_ draft: Draft, repo: String, branch: String, path: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(draft)
+        try data.write(to: url(repo: repo, branch: branch, path: path), options: .atomic)
+    }
+
+    /// What the editor says when a draft can't be written.
+    static func failureMessage(_ error: Error) -> String {
+        "Your changes couldn't be saved as a draft on this device, so they'd be lost if you leave this page. Publish them, or copy them somewhere safe. (\(error.localizedDescription))"
     }
 
     static func discard(repo: String, branch: String, path: String) {

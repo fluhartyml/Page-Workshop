@@ -90,7 +90,12 @@ struct SiteHomeView: View {
                 if let user = account.user {
                     LabeledContent("Signed In As", value: user.login)
                 }
+                // REM: Grok's audit: give it a shortcut. Not Shift-Command-W (Grok's example): that is
+                // REM: the standard Close Window/Close All. Command-O is the standard "Open…", and
+                // REM: choosing the website to work on is opening it. Sign Out gets none: the
+                // REM: obvious ones (Shift-Command-Q, Option-Shift-Command-Q) are the Mac's own Log Out.
                 Button("Choose a Different Website") { account.changeSite() }
+                    .keyboardShortcut("o", modifiers: .command)
                     .accessibilityLabel("Change website")
                 Button("Sign Out", role: .destructive) { account.signOut() }
                     .accessibilityLabel("Sign out")
@@ -108,6 +113,7 @@ struct SiteHomeView: View {
         // REM: No refresh button of its own — the window has one (his word 2026-12-01).
         .task(id: refreshCount) { await load() }
         .refreshable { await load() }
+        .gitHubLink(.branch(account.repositoryName, account.branchName))
     }
 
     private var siteAddress: URL? {

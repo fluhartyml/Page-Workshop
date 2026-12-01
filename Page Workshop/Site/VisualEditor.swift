@@ -60,7 +60,7 @@ final class VisualEditor {
             lastBody = try await currentBody()
             isReady = true
         } catch {
-            errorMessage = "The visual editor couldn't open this page. \(error.localizedDescription)"
+            errorMessage = "The rich editor couldn't open this page. \(error.localizedDescription)"
             return false
         }
         return true
@@ -259,6 +259,6 @@ final class VisualEditor {
 enum VisualEditError: LocalizedError {
     case includeMoved
     var errorDescription: String? {
-        "A shared section (header, nav or footer) was moved in the visual editor, so the change can't be saved safely. Nothing was changed. Use Code for this edit."
+        "A shared section (header, nav or footer) was moved in the rich editor, so the change can't be saved safely. Nothing was changed. Use Code for this edit."
     }
 }

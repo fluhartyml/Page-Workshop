@@ -14,6 +14,9 @@ struct PageWorkshopApp: App {
         WindowGroup {
             ContentView()
         }
-        .commands { EditorCommands() }
+        .commands {
+            EditorCommands()
+            GitHubCommands()
+        }
     }
 }

@@ -17,6 +17,8 @@ struct BlogView: View {
     @Environment(AccountModel.self) private var account
     let files: [GitHubTreeEntry]
     let openPage: (String) -> Void
+    /// The window's one Refresh button bumps this; a change reloads this screen (Grok's audit a4f1266).
+    var refreshCount = 0
     let onPublished: () -> Void
 
     @State private var sections: [BlogSection] = []
@@ -137,8 +139,9 @@ struct BlogView: View {
         } message: {
             Text("Its card and its page come off the website in one change. The change is kept in the website's history, so it can be restored.")
         }
-        .task { await loadSections() }
+        .task(id: refreshCount) { await loadSections() }
         .onChange(of: selected) { Task { await loadEntries() } }
+        .gitHubLink(.file(Self.hubPath, repo: account.repositoryName, branch: account.branchName, noun: "Blog"))
     }
 
     private var entriesHeader: String {

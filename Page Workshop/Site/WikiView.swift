@@ -47,6 +47,7 @@ struct WikiView: View {
             }
         }
         .navigationTitle("\(repo.name) Wiki")
+        .gitHubLink(.wiki(repo.fullName))
         .task(id: refreshCount) { await load() }
     }
 
@@ -83,6 +84,7 @@ struct WikiPageEditorView: View {
     @State private var showUndoConfirm = false
     @State private var statusMessage: String?
     @State private var errorMessage: String?
+    @State private var draftSaveFailed = false
 
     // REM: Wiki pages are Markdown (or another wiki markup), not HTML, so there's no Rich view here —
     // REM: only views that work (his no-placeholders rule). Preview is GitHub's own rendering.
@@ -96,19 +98,12 @@ struct WikiPageEditorView: View {
     private var draftRepo: String { "\(wiki.repo).wiki" }
 
     var body: some View {
+        // REM: Same as the page editor (Grok's audit): errors are a standard alert, status a plain Label.
         VStack(spacing: 0) {
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.red.opacity(0.08))
-            }
             if let statusMessage {
                 Label(statusMessage, systemImage: "checkmark.circle")
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.green.opacity(0.08))
             }
             if !page.isMarkdown || mode == .code {
                 if sideBySide && page.isMarkdown {
@@ -124,11 +119,34 @@ struct WikiPageEditorView: View {
                 previewView
             }
         }
+        // REM: Code · Preview shows only in compact width; it sits under the title so the page
+        // REM: name stays visible (Grok's audit on the page editor's picker).
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if page.isMarkdown && !sideBySide {
+                Picker("View", selection: $mode) {
+                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .accessibilityLabel("View")
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+            }
+        }
         .navigationTitle(page.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar { toolbar }
+        .alert("Something Went Wrong", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .gitHubLink(.wikiPage(page.path, repo: wiki.repo))
         .sheet(isPresented: $showPublish) { publishSheet }
         .task { open() }
         .onChange(of: text) { _, newValue in saveDraft(newValue) }
@@ -157,16 +175,6 @@ struct WikiPageEditorView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if page.isMarkdown && !sideBySide {
-            ToolbarItem(placement: .principal) {
-                Picker("View", selection: $mode) {
-                    ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                .accessibilityLabel("View")
-            }
-        }
         ToolbarItemGroup {
             Button(role: .destructive) {
                 showUndoConfirm = true
@@ -253,8 +261,14 @@ struct WikiPageEditorView: View {
         if value == original {
             DraftStore.discard(repo: draftRepo, branch: current.ref, path: currentPage.path)
         } else {
-            DraftStore.save(Draft(text: value, baseSHA: currentPage.sha, saved: .now),
-                            repo: draftRepo, branch: current.ref, path: currentPage.path)
+            do {
+                try DraftStore.save(Draft(text: value, baseSHA: currentPage.sha, saved: .now),
+                                    repo: draftRepo, branch: current.ref, path: currentPage.path)
+                draftSaveFailed = false
+            } catch {
+                if !draftSaveFailed { errorMessage = DraftStore.failureMessage(error) }
+                draftSaveFailed = true
+            }
         }
     }
 

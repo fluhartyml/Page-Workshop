@@ -14,6 +14,11 @@ struct WorkspaceView: View {
     @State private var files = SiteFilesModel()
     @State private var selection: Selection? = .overview
     @State private var filter = ""
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// iPhone (and a narrow iPad): the sidebar is a screen of its own, so it carries the window's
+    /// buttons too. On iPad and Mac it sits beside the open screen, which already has them.
+    private var sidebarIsOwnScreen: Bool { sizeClass == .compact }
 
     enum Selection: Hashable {
         case overview
@@ -65,6 +70,15 @@ struct WorkspaceView: View {
             }
             .searchable(text: $filter, prompt: "Find a page")
             .navigationTitle(siteName)
+            // REM: Grok's audit a4f1266: on iPhone Refresh was only on the detail screen, so the
+            // REM: sidebar's page list had none. It is added here only when the sidebar is its own
+            // REM: screen, so iPad and Mac still show ONE Refresh (his "not two, one").
+            .toolbar {
+                if sidebarIsOwnScreen {
+                    ToolbarItem { refreshButton }
+                }
+            }
+            .gitHubLink(.branch(account.repositoryName, account.branchName), isShown: sidebarIsOwnScreen)
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 220, ideal: 280)
             #endif
@@ -77,13 +91,13 @@ struct WorkspaceView: View {
                     }
                     .id(entry.path)
                 case .support:
-                    SupportView(files: files.all, openPage: open) {
+                    SupportView(files: files.all, openPage: open, refreshCount: refreshCount) {
                         Task { await reload() }
                     }
                 case .wikis:
                     WikisView(refreshCount: refreshCount)
                 case .blog:
-                    BlogView(files: files.all, openPage: open) {
+                    BlogView(files: files.all, openPage: open, refreshCount: refreshCount) {
                         Task { await reload() }
                     }
                 default:
@@ -100,19 +114,21 @@ struct WorkspaceView: View {
             // REM: clear. Don't make people guess or experiment." Common actions go in the main
             // REM: toolbar, so it lives on the detail side, not in the sidebar.
             .toolbar {
-                ToolbarItem {
-                    Button {
-                        Task { await refreshAll() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(files.isLoading)
-                    .accessibilityLabel("Refresh")
-                }
+                ToolbarItem { refreshButton }
             }
         }
         .task { await reload() }
+    }
+
+    private var refreshButton: some View {
+        Button {
+            Task { await refreshAll() }
+        } label: {
+            Label("Refresh", systemImage: "arrow.clockwise")
+        }
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(files.isLoading)
+        .accessibilityLabel("Refresh")
     }
 
     /// Bumped by the Refresh button; the open screen reloads when it changes.
