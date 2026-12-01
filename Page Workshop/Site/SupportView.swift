@@ -228,9 +228,21 @@ struct NewSupportPageView: View {
                     if draft.listing != .unlisted {
                         TextField(draft.listing == .beta ? "TestFlight join link" : "App Store link", text: $draft.storeLink)
                             .accessibilityLabel(draft.listing == .beta ? "TestFlight join link" : "App Store link")
+                        #if os(iOS)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .textContentType(.URL)
+                        .autocorrectionDisabled()
+                        #endif
                     }
                     TextField("Source code link (optional)", text: $draft.sourceLink)
                         .accessibilityLabel("Source code link")
+                        #if os(iOS)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .textContentType(.URL)
+                        .autocorrectionDisabled()
+                        #endif
                 } footer: {
                     Text(footerText)
                 }

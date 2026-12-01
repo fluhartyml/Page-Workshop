@@ -55,25 +55,28 @@ struct BlogView: View {
                         ProgressView()
                     }
                     ForEach(entries) { entry in
-                        Button {
-                            openPage(entry.path)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(entry.title).font(.headline)
-                                if !entry.meta.isEmpty {
-                                    Text(entry.meta).font(.footnote).foregroundStyle(.secondary)
+                        HStack {
+                            Button {
+                                openPage(entry.path)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(entry.title).font(.headline)
+                                    if !entry.meta.isEmpty {
+                                        Text(entry.meta).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    if !entry.summary.isEmpty {
+                                        Text(entry.summary).lineLimit(2).foregroundStyle(.secondary)
+                                    }
                                 }
-                                if !entry.summary.isEmpty {
-                                    Text(entry.summary).lineLimit(2).foregroundStyle(.secondary)
-                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        #if os(macOS)
-                        // REM: Grok 17:40: a Mac has no swipe, so Delete is a visible button on the row.
-                        .overlay(alignment: .trailing) {
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(entry.title)
+                            .accessibilityHint("Opens this entry in the editor")
+                            #if os(macOS)
+                            // REM: Grok 17:40 + 18:17: a Mac has no swipe, so Delete is a visible button
+                            // REM: BESIDE the row (a sibling, so a click on it can never open the entry).
                             Button(role: .destructive) { pendingDelete = entry } label: {
                                 Label("Delete Entry", systemImage: "trash")
                             }
@@ -81,10 +84,8 @@ struct BlogView: View {
                             .labelStyle(.iconOnly)
                             .help("Delete Entry")
                             .accessibilityLabel("Delete \(entry.title)")
+                            #endif
                         }
-                        #endif
-                        .accessibilityLabel(entry.title)
-                        .accessibilityHint("Opens this entry in the editor")
                         .swipeActions {
                             Button("Delete Entry", role: .destructive) { pendingDelete = entry }
                         }
