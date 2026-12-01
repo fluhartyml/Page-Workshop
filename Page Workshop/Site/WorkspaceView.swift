@@ -70,14 +70,9 @@ struct WorkspaceView: View {
             }
             .searchable(text: $filter, prompt: "Find a page")
             .navigationTitle(siteName)
-            // REM: Grok's audit a4f1266: on iPhone Refresh was only on the detail screen, so the
-            // REM: sidebar's page list had none. It is added here only when the sidebar is its own
-            // REM: screen, so iPad and Mac still show ONE Refresh (his "not two, one").
-            .toolbar {
-                if sidebarIsOwnScreen {
-                    ToolbarItem { refreshButton }
-                }
-            }
+            // REM: Grok's audit a4f1266: on iPhone the sidebar's page list had no Refresh. Its
+            // REM: Refresh + GitHub show only when the sidebar is its own screen, so iPad and Mac
+            // REM: still show ONE of each (his "not two, one").
             .gitHubLink(.branch(account.repositoryName, account.branchName), isShown: sidebarIsOwnScreen)
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 220, ideal: 280)
@@ -108,27 +103,16 @@ struct WorkspaceView: View {
                     )
                 }
             }
-            // REM: ONE refresh button for the whole window (his word 2026-12-01: "not two, one" —
-            // REM: there had been three: sidebar, Overview, Wikis). It reloads the sidebar's pages
-            // REM: AND whatever is open. HIG Toolbars: "Make sure the meaning of each control is
-            // REM: clear. Don't make people guess or experiment." Common actions go in the main
-            // REM: toolbar, so it lives on the detail side, not in the sidebar.
-            .toolbar {
-                ToolbarItem { refreshButton }
-            }
         }
-        .task { await reload() }
-    }
-
-    private var refreshButton: some View {
-        Button {
+        // REM: ONE refresh for the whole window (his word 2026-12-01: "not two, one" — there had
+        // REM: been three: sidebar, Overview, Wikis). It reloads the sidebar's pages AND whatever is
+        // REM: open. HIG Toolbars: "Make sure the meaning of each control is clear." Every screen
+        // REM: shows it in its own toolbar beside GitHub (see WindowRefresh), so a pushed screen
+        // REM: keeps it (his build 29 wiki page had none).
+        .environment(\.windowRefresh, WindowRefresh(isBusy: files.isLoading) {
             Task { await refreshAll() }
-        } label: {
-            Label("Refresh", systemImage: "arrow.clockwise")
-        }
-        .keyboardShortcut("r", modifiers: .command)
-        .disabled(files.isLoading)
-        .accessibilityLabel("Refresh")
+        })
+        .task { await reload() }
     }
 
     /// Bumped by the Refresh button; the open screen reloads when it changes.

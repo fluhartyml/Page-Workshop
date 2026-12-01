@@ -96,6 +96,18 @@ extension FocusedValues {
     @Entry var gitHubLink: GitHubLink?
 }
 
+/// The window's one Refresh, handed to every screen so it rides in that screen's own toolbar.
+/// REM: Build 29 on his screen: a toolbar on the detail NavigationStack vanished whenever a screen
+/// REM: was pushed on top (a wiki page had no Refresh). Each screen now carries it, next to GitHub.
+struct WindowRefresh {
+    let isBusy: Bool
+    let action: () -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var windowRefresh: WindowRefresh?
+}
+
 /// The GitHub menu: one command, the same place the toolbar button goes.
 struct GitHubCommands: Commands {
     @FocusedValue(\.gitHubLink) private var link
@@ -114,12 +126,23 @@ struct GitHubCommands: Commands {
 private struct GitHubLinkModifier: ViewModifier {
     @Environment(GitHubLinkModel.self) private var model: GitHubLinkModel?
     @Environment(\.openURL) private var openURL
+    @Environment(\.windowRefresh) private var refresh
     let link: GitHubLink?
     let isShown: Bool
 
     func body(content: Content) -> some View {
         content
             .toolbar {
+                if isShown, let refresh {
+                    ToolbarItem {
+                        Button(action: refresh.action) {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
+                        .keyboardShortcut("r", modifiers: .command)
+                        .disabled(refresh.isBusy)
+                        .accessibilityLabel("Refresh")
+                    }
+                }
                 if isShown, let link {
                     ToolbarItem {
                         Button {
@@ -130,9 +153,11 @@ private struct GitHubLinkModifier: ViewModifier {
                         .help(link.title)
                         .accessibilityLabel("GitHub \(link.noun.lowercased())")
                     }
-                    // REM: HIG Toolbars: "Group toolbar items logically by function." Opening GitHub
-                    // REM: isn't an edit, so a fixed space keeps it out of Undo · Publish's group (his
-                    // REM: build 28 screen showed Refresh, GitHub, Undo and Publish in one group).
+                }
+                if isShown, refresh != nil || link != nil {
+                    // REM: HIG Toolbars: "Group toolbar items logically by function." Refresh and
+                    // REM: GitHub act on the window, not the page, so a fixed space keeps them out of
+                    // REM: Undo · Publish's group (his build 28 screen showed all four in one group).
                     ToolbarSpacer(.fixed)
                 }
             }
@@ -144,7 +169,7 @@ private struct GitHubLinkModifier: ViewModifier {
 }
 
 extension View {
-    /// Adds this screen's one GitHub button. `isShown` false leaves it off (the sidebar on iPad
+    /// Adds this screen's Refresh (when the window has one) and its one GitHub button. `isShown` false leaves it off (the sidebar on iPad
     /// and Mac, where the open screen beside it already has one).
     func gitHubLink(_ link: GitHubLink?, isShown: Bool = true) -> some View {
         modifier(GitHubLinkModifier(link: link, isShown: isShown))
