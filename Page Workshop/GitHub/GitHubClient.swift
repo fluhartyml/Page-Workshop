@@ -72,6 +72,19 @@ struct GitHubClient {
         }
     }
 
+    /// One repository, fresh from GitHub (its description included).
+    func repository(_ repo: String) async throws -> GitHubRepository {
+        try await get("repos/\(repo)")
+    }
+
+    /// Changes a repository's description (the "About" text on GitHub).
+    // REM: His word 2026-12-01: "yes add description editing". GitHub allows this only when the
+    // REM: token has Administration: Read and write; without it the answer is 403.
+    func setDescription(_ description: String, of repo: String) async throws -> GitHubRepository {
+        struct Body: Encodable { let description: String }
+        return try await send("PATCH", "repos/\(repo)", body: try JSONEncoder().encode(Body(description: description)))
+    }
+
     func branches(of repo: String) async throws -> [GitHubBranch] {
         try await get("repos/\(repo)/branches", query: ["per_page": "100"])
     }

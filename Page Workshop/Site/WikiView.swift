@@ -16,6 +16,8 @@ struct WikiView: View {
     var refreshCount = 0
 
     @State private var wiki: WikiSnapshot?
+    /// The repository's description as GitHub has it; nil until read.
+    @State private var repoDescription: String?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
@@ -28,6 +30,7 @@ struct WikiView: View {
                 Label(errorMessage, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
             }
+            RepositoryDescriptionSection(repo: repo.fullName, saved: repoDescription) { repoDescription = $0 }
             if let wiki {
                 Section("Pages (\(wiki.pages.count))") {
                     ForEach(wiki.pages) { page in
@@ -57,7 +60,9 @@ struct WikiView: View {
         errorMessage = nil
         defer { isLoading = false }
         do {
+            async let fresh = client.repository(repo.fullName)
             wiki = try await client.openWiki(repo.fullName)
+            repoDescription = try await fresh.description ?? ""
         } catch {
             errorMessage = error.localizedDescription
         }

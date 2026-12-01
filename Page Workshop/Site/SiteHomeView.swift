@@ -21,6 +21,8 @@ struct SiteHomeView: View {
     @State private var pagesChecked = false
     @State private var build: GitHubPagesBuild?
     @State private var commit: GitHubCommit?
+    /// The repository's description as GitHub has it; nil until read.
+    @State private var repoDescription: String?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
@@ -36,6 +38,10 @@ struct SiteHomeView: View {
                 } else if pagesChecked {
                     LabeledContent("Address", value: "GitHub Pages is off for this repository")
                 }
+            }
+
+            if let repo = account.repositoryName {
+                RepositoryDescriptionSection(repo: repo, saved: repoDescription) { repoDescription = $0 }
             }
 
             Section("Publishing") {
@@ -136,7 +142,9 @@ struct SiteHomeView: View {
             async let pagesInfo = client.pages(of: repo)
             async let buildInfo = client.latestPagesBuild(of: repo)
             async let commitInfo = client.latestCommit(of: repo, branch: branch)
+            async let repoInfo = client.repository(repo)
             commit = try await commitInfo
+            repoDescription = try await repoInfo.description ?? ""
             pages = try await pagesInfo
             build = pages == nil ? nil : try await buildInfo
             pagesChecked = true
