@@ -19,6 +19,7 @@ struct WorkspaceView: View {
         case overview
         case blog
         case support
+        case wikis
         case file(GitHubTreeEntry)
     }
 
@@ -40,6 +41,10 @@ struct WorkspaceView: View {
                             .tag(Selection.support)
                             .accessibilityLabel("Support")
                     }
+                    // REM: Wikis belong to the account's repositories, not to this website.
+                    Label("Wikis", systemImage: "books.vertical")
+                        .tag(Selection.wikis)
+                        .accessibilityLabel("Wikis")
                 }
                 if files.isLoading && files.all.isEmpty {
                     ProgressView("Loading pages…")
@@ -86,6 +91,8 @@ struct WorkspaceView: View {
                     SupportView(files: files.all, openPage: open) {
                         Task { await reload() }
                     }
+                case .wikis:
+                    WikisView()
                 case .blog:
                     BlogView(files: files.all, openPage: open) {
                         Task { await reload() }
