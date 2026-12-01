@@ -1,0 +1,43 @@
+{
+ "name": "Page Workshop Icon 2 (dark)",
+ "width": 1024,
+ "height": 1024,
+ "steps": [
+  {
+   "do": "addImage",
+   "file": "Glow (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Left Page (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Right Page (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Left Lines (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Right Lines (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Title Bar (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Dock Bar (dark).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Stylus (dark).png"
+  },
+  {
+   "do": "saveProject",
+   "file": "Page Workshop Icon 2 (dark).layerworks"
+  }
+ ]
+}

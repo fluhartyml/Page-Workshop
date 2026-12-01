@@ -1,0 +1,47 @@
+{
+ "name": "Page Workshop Icon 2 (light)",
+ "width": 1024,
+ "height": 1024,
+ "steps": [
+  {
+   "do": "addImage",
+   "file": "Glow (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Crease (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Left Page (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Right Page (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Left Lines (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Right Lines (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Title Bar (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Dock Bar (light).png"
+  },
+  {
+   "do": "addImage",
+   "file": "Stylus (light).png"
+  },
+  {
+   "do": "saveProject",
+   "file": "Page Workshop Icon 2 (light).layerworks"
+  }
+ ]
+}

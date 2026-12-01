@@ -1,0 +1,2 @@
+{ "name": "Page Workshop Icon 2 mac art", "steps": [ { "do": "open", "file": "Page Workshop Icon 2 (light).layerworks" },
+  { "do": "exportPNG", "file": "pw2-light-art.png" } ] }

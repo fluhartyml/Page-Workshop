@@ -1,0 +1,4 @@
+{ "name": "Page Workshop Icon 2 (mac)", "width": 1024, "height": 1024,
+  "steps": [ { "do": "addImage", "file": "pw2-mac-base.png" }, { "do": "addImage", "file": "pw2-mac-art.png" },
+             { "do": "exportPNG", "file": "Page Workshop Icon 2 (mac).png" },
+             { "do": "saveProject", "file": "Page Workshop Icon 2 (mac).layerworks" } ] }
