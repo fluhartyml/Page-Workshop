@@ -107,6 +107,9 @@ struct PageEditorView: View {
         .gitHubLink(.file(file.path, repo: account.repositoryName, branch: account.branchName, noun: "Page"))
         .sheet(isPresented: $showPublish) { publishSheet }
         .task(id: file.path) { await open() }
+        // REM: Refresh hands the editor the file's newest version. Read it again only when there are
+        // REM: no unpublished changes, so Refresh never throws away his edits (Grok's rule).
+        .onChange(of: file.sha) { if !hasChanges && !isPublishing { Task { await open() } } }
         .task(id: mode) { await enter(mode) }
         .task(id: mode == .visual) { await keepVisualSynced() }
         .alert("Add a Link", isPresented: $showLinkPrompt) {

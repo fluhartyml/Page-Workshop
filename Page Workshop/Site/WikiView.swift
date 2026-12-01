@@ -35,7 +35,7 @@ struct WikiView: View {
                 Section("Pages (\(wiki.pages.count))") {
                     ForEach(wiki.pages) { page in
                         NavigationLink {
-                            WikiPageEditorView(page: page, wiki: wiki) { await load() }
+                            WikiPageEditorView(page: page, wiki: wiki, refreshCount: refreshCount) { await load() }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(page.title)
@@ -74,6 +74,8 @@ struct WikiPageEditorView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     let page: WikiPage
     let wiki: WikiSnapshot
+    /// The window's one Refresh button bumps this.
+    var refreshCount = 0
     /// Called after a save so the page list reads the wiki's new commit.
     var onSaved: () async -> Void = {}
 
@@ -154,6 +156,10 @@ struct WikiPageEditorView: View {
         .gitHubLink(.wikiPage(page.path, repo: wiki.repo))
         .sheet(isPresented: $showPublish) { publishSheet }
         .task { open() }
+        // REM: His 2026-12-01 Refresh on a wiki page showed the text from when he opened it, though
+        // REM: GitHub had a newer one. Refresh now reads the page again — but only when there are no
+        // REM: unsaved changes, so it never throws away his edits (Grok's rule for open editors).
+        .onChange(of: refreshCount) { Task { await reloadIfUnchanged() } }
         .onChange(of: text) { _, newValue in saveDraft(newValue) }
     }
 
@@ -258,6 +264,25 @@ struct WikiPageEditorView: View {
             statusMessage = "Your unsaved changes from \(draft.saved.formatted(date: .abbreviated, time: .shortened)) are back."
         } else {
             text = original
+        }
+    }
+
+    private func reloadIfUnchanged() async {
+        guard !hasChanges, !isPublishing, let client = account.client, let current else { return }
+        do {
+            let fresh = try await client.openWiki(current.repo)
+            guard !hasChanges else { return }
+            guard let freshPage = fresh.pages.first(where: { $0.path == (currentPage ?? page).path }) else {
+                errorMessage = "This page isn't in the wiki anymore."
+                return
+            }
+            self.current = fresh
+            self.currentPage = freshPage
+            original = fresh.text(of: freshPage)
+            text = original
+            statusMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
