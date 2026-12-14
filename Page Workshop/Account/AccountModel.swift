@@ -44,6 +44,15 @@ final class AccountModel {
 
     /// Restores the saved token, if any, and checks it with GitHub.
     func restore() async {
+        #if DEBUG
+        // REM: Robot tests (02.001, 2026-12-13): -resetSignIn clears the stored token so the Sign In screen shows on
+        // REM: every test run. Debug builds only; shipped builds never read this argument.
+        if ProcessInfo.processInfo.arguments.contains("-resetSignIn") {
+            KeychainStore.delete()
+            phase = .signedOut
+            return
+        }
+        #endif
         guard let token = KeychainStore.read() else {
             phase = .signedOut
             return

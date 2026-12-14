@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  REM Mac build only (CODE_SIGN_ENTITLEMENTS[sdk=macosx*]). Keychain Sharing, added 2026-12-13 for Amber 02.001 (b):
+  REM the data-protection keychain needs an access group, and without one the Mac failed with -34018 (2026-11-30).
+  REM Sandbox, network and file access still come from the ENABLE_* build settings, which Xcode merges in.
+-->
+<plist version="1.0">
+<dict>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.NightGard.Page-Workshop</string>
+	</array>
+</dict>
+</plist>
